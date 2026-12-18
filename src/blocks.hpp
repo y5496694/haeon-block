@@ -79,10 +79,15 @@ struct BlockYard {
         Q q() const { return Q::axis(up, yaw * rad); }
         // Pitch and bank belong to the vehicle. A rotated attachment keeps
         // its own mounting angle, but never changes the axes of that tilt.
-        M visualPose() const {
+        Q tilt() const {
             auto heading = Q::axis(up, frameYaw * rad);
-            auto tilt = heading * Q::euler({pitch, 0, bank}) * heading.inverse();
-            return M::pose(p + (pivot - tilt * pivot), tilt * q());
+            return heading * Q::euler({pitch, 0, bank}) * heading.inverse();
+        }
+        V visualPoint(V world) const {
+            return p + pivot + tilt() * (world - p - pivot);
+        }
+        M visualPose() const {
+            return M::pose(visualPoint(p), tilt() * q());
         }
         V localJack() const {
             return {type == Wheels ? -1.67f : 0, spec().h - .15f, spec().d * .5f + .14f};
@@ -132,7 +137,8 @@ struct BlockYard {
         swing = 0, stun = 0, breaks = 0, hits = 0, lastPins = 0, warning = 0;
     float health = 100, day = 1, walk = 0, reach = 11, turn = 0, extent = 48;
     V knock, point, gaitDir{0, 0, -1};
-    int standingSeat = -1;
+    int standingSeat = -1, standingBlock = -1;
+    V inheritedMotion;
     bool releaseMove = false, releaseJump = false;
     bool wiring = false, allowed = false;
     enum Tool { Hammer = Count, Bat };
@@ -427,7 +433,16 @@ struct BlockYard {
             parts.push_back(p);
         } else
             parts[i] = p;
-        if (!restoring && j.yes("snap", true)) lastPins = connect(i);
+        if (!restoring && j.yes("snap", true)) {
+            lastPins = connect(i);
+            // A part fitted in motion starts with the velocity of its mount.
+            if (lastPins && !j.has("velocity"))
+                for (auto& edge : bonds)
+                    if (edge.a == i || edge.b == i) {
+                        parts[i].v = parts[edge.a == i ? edge.b : edge.a].v;
+                        break;
+                    }
+        }
         return i;
     }
     static void note(World& w, string msg, const char* sound = "click") {
@@ -498,9 +513,18 @@ struct BlockYard {
             b.yaw = angles[k];
             b.v = velocity;
         }
-        if (snap)
+        if (snap) {
+            auto firstNew = bonds.size();
             for (int j : held)
                 connect(j);
+            for (size_t k = firstNew; k < bonds.size(); ++k) {
+                auto& edge = bonds[k];
+                if (carrying(edge.a) == carrying(edge.b)) continue;
+                auto& anchor = parts[carrying(edge.a) ? edge.b : edge.a];
+                for (int j : held) parts[j].v = anchor.v;
+                break;
+            }
+        }
         grip = -1;
         held.clear();
         ghost.clear();
@@ -1382,10 +1406,15 @@ struct BlockYard {
                         }
                     }
                     if (driver < 0 && !stun && r.v.len() > 5.5f &&
-                        !(live(standingSeat) && group.same(standingSeat, i))) {
+                        !(live(standingBlock) && group.same(standingBlock, i))) {
                         auto& h = w.player;
                         V v = b.q().inverse() * (h.feet - b.center()), e = b.half();
-                        if (v.y < e.y && v.y + h.height > -e.y &&
+                        // A walking or descending capsule may meet a rocking
+                        // deck just before the character sweep resolves it.
+                        bool landingOnDeck = v.y >= e.y - .16f && h.velocity.y <= 0 &&
+                                       r.v.y >= 0 && r.v.y < 5.5f &&
+                                       fabsf(v.x) <= e.x && fabsf(v.z) <= e.z;
+                        if (!landingOnDeck && v.y < e.y && v.y + h.height > -e.y &&
                             flat(v - clamp(v, -e, e)).sq() <= h.radius * h.radius) {
                             hit(w, r.v, r.mass);
                             remember(i, -7, r.v.len() * r.mass * .32f, -r.v.unit());
@@ -1643,7 +1672,8 @@ struct BlockYard {
         c.forward = q * front;
         c.horizontal = q * right;
         c.vertical = q * up;
-        V target = w.player.feet +
+        V feet = onTop(w.player, standingBlock) ? parts[standingBlock].visualPoint(w.player.feet) : w.player.feet;
+        V target = feet +
                    up * (flight        ? 1.17f
                          : driver >= 0 ? .43f
                          : aimThrow    ? 2.14f
@@ -1654,7 +1684,7 @@ struct BlockYard {
         bool wide = w.state.integer("axles") > 1 || w.state.integer("hulls") > 1;
         c.eye = target - c.forward * (flight        ? (w.state.integer("rotorPairs") > 1 ? 21.f : 17.f)
                                       : driver >= 0 ? (wide ? 18.5f : 14.f)
-                                      : onSeat(w.player) ? 11.5f
+                                      : onTop(w.player, standingBlock) ? 9.5f
                                       : grip >= 0 && !building ? 7.4f
                                                                : 6.8f);
         c.eye.y = std::max(c.eye.y, road(c.eye) + .6f);
@@ -1678,8 +1708,8 @@ struct BlockYard {
         for (int i = 0; i < size(); i++)
             if (live(i) && !carrying(i)) {
                 auto& b = parts[i];
-                Q inv = b.q().inverse();
-                V o = inv * (c.eye - b.center()), d = inv * v, h = b.half();
+                Q inv = (b.tilt() * b.q()).inverse();
+                V o = inv * (c.eye - b.visualPoint(b.center())), d = inv * v, h = b.half();
                 float nearT = .15f, farT = range;
                 for (int j = 0; j < 3; j++) {
                     if (fabsf(d[j]) < 1e-6f) {
@@ -1696,6 +1726,11 @@ struct BlockYard {
                 }
             }
         point = c.eye + v * range;
+        if (live(aim)) {
+            const auto& b = parts[aim];
+            V pivot = b.p + b.pivot;
+            point = pivot + b.tilt().inverse() * (point - pivot);
+        }
         if (!live(aim) && source < 0) point.y = road(point);
         aimJack(c, range);
         aimWire(c, range);
@@ -1798,19 +1833,81 @@ struct BlockYard {
         return v.y < e.y - .03f && v.y + h.height > -e.y &&
                flat(v - clamp(v, -e, e)).sq() <= h.radius * h.radius;
     }
-    bool onSeat(const Character& h) const {
-        if (!live(standingSeat) || driver >= 0 || carrying(standingSeat)) return false;
-        const auto& b = parts[standingSeat];
+    bool onTop(const Character& h, int i) const {
+        if (driver >= 0 || !h.grounded || !live(i) || carrying(i)) return false;
+        const auto& b = parts[i];
         V d = b.q().inverse() * (h.feet - b.p);
-        return b.type == Control && fabsf(d.y - b.spec().h) < .03f &&
-               fabsf(d.x) <= b.half().x && fabsf(d.z) <= b.half().z;
+        auto e = b.half();
+        return fabsf(d.y - b.spec().h) < .035f &&
+               flat(d - clamp(d, -e, e)).sq() < h.radius * h.radius;
+    }
+    bool onSeat(const Character& h) const {
+        return onTop(h, standingSeat) && parts[standingSeat].type == Control;
+    }
+    void updateSupport(Character& h) {
+        // A fresh spawn or warp can be resting exactly on a moving surface
+        // before Physics::move has had a chance to set its grounded flag.
+        if (!h.grounded && driver < 0 && fabsf(h.velocity.y) < .001f) {
+            Character resting = h;
+            resting.grounded = true;
+            for (int i = 0; i < size(); ++i) {
+                if (!onTop(resting, i) || fabsf(parts[i].v.y) > 1.f) continue;
+                if (fabsf(parts[i].p.y + parts[i].spec().h - h.feet.y) < .003f) {
+                    h.grounded = true;
+                    standingBlock = i;
+                    break;
+                }
+            }
+        }
+        if (!onTop(h, standingBlock)) {
+            standingBlock = -1;
+            if (driver < 0 && h.grounded)
+                for (int i = 0; i < size(); ++i)
+                    if (onTop(h, i)) {
+                        standingBlock = i;
+                        break;
+                    }
+        }
+        standingSeat = live(standingBlock) && parts[standingBlock].type == Control ? standingBlock : -1;
+    }
+    // Only step onto a low, adjoining surface. Test headroom both at the
+    // riser and at the destination before the normal capsule sweep.
+    int deckStep(Character& h, V delta, Groups& group) const {
+        if (!live(standingBlock) || delta.sq() < 1e-9f) return -1;
+        int step = -1;
+        float rise = 0;
+        for (int i = 0; i < size(); ++i) {
+            if (!live(i) || i == standingBlock || !group.same(standingBlock, i)) continue;
+            const auto& b = parts[i];
+            float dy = b.p.y + b.spec().h - h.feet.y;
+            if (dy < .015f || dy > .91f) continue;
+            auto local = b.q().inverse() * (h.feet - b.p);
+            auto next = local + b.q().inverse() * delta;
+            V e = b.half();
+            float gap = flat(next - clamp(next, -e, e)).len();
+            if (dy > rise && gap < h.radius && gap < flat(local - clamp(local, -e, e)).len()) {
+                step = i;
+                rise = dy;
+            }
+        }
+        if (rise <= 0) return -1;
+        Character raised = h;
+        raised.feet.y += rise + .001f;
+        for (int i = 0; i < size(); ++i)
+            if (live(i) && !carrying(i) && playerInside(parts[i], raised)) return -1;
+        raised.feet += delta;
+        for (int i = 0; i < size(); ++i)
+            if (live(i) && !carrying(i) && playerInside(parts[i], raised)) return -1;
+        h.feet.y = raised.feet.y;
+        return step;
     }
     void seat(World& w, int i, bool enter) {
         if (enter) {
             require(driver < 0 && grip < 0 && live(i) && parts[i].type == Control, "제어석을 선택하세요");
             require((w.player.feet - parts[i].p).len() < 9 && !carrying(i), "제어석에 가까이 이동하세요");
             driver = i;
-            standingSeat = -1;
+            standingSeat = standingBlock = -1;
+            inheritedMotion = {};
             parts[i].hoverHeight = -1;
             useFrames = 0;
             pinned = false;
@@ -1842,7 +1939,7 @@ struct BlockYard {
                 for (int j = 0; j < size(); ++j)
                     if (j != driver && live(j))
                         require(!playerInside(parts[j], test), "조종대 위에 서 있을 공간이 부족합니다");
-                standingSeat = driver;
+                standingSeat = standingBlock = driver;
                 if (b.on) b.hoverHeight = b.p.y;
                 w.player.feet = test.feet;
                 w.player.velocity = knock = {};
@@ -2042,8 +2139,8 @@ struct BlockYard {
         s["targetOutput"] = live(aim) ? parts[aim].output : 0.f;
         s["targetRated"] = live(aim) ? parts[aim].rating() : 0.f;
         s["page"] = 1;
-        s["slot"] = slot + 1;
-        s["item"] = labels[item()];
+        s["slot"] = wiring || source >= 0 ? 3 : slot + 1;
+        s["item"] = wiring || source >= 0 ? "전선" : labels[item()];
         s["hammerPart"] = catalog[selection].key;
         s["hammerPaint"] = hammerPaint();
         s["hammerPreview"] = showPlan;
@@ -2069,6 +2166,10 @@ struct BlockYard {
         s["cables"] = wires.size();
         s["driver"] = name(driver);
         s["standingSeat"] = onSeat(w.player) ? name(standingSeat) : "";
+        s["standingBlock"] = onTop(w.player, standingBlock) ? name(standingBlock) : "";
+        s["rotation"] = turn;
+        s["hammerUnder"] = planUnder;
+        s["below"] = below;
         s["hoverActive"] = live(seatId) && parts[seatId].on && parts[seatId].hoverHeight >= 0;
         s["hoverHeight"] = live(seatId) ? parts[seatId].hoverHeight : -1;
         s["canEnter"] = live(control) && (parts[control].p - w.player.feet).len() < 9.f;
@@ -2203,7 +2304,8 @@ struct BlockYard {
         } else if (key == "slot") {
             require(grip < 0, "먼저 물건을 놓으세요");
             require(a.integer("page", 1) == 1, "도구는 한 줄만 있습니다");
-            choose(a.integer("slot") - 1);
+            if (a.integer("slot") == 3) pickRecipe(Count + 1);
+            else choose(a.integer("slot") - 1);
         } else if (key == "build") {
             require(grip >= 0, "먼저 물건을 드세요");
             hammerMode(a.yes("on"));
@@ -2351,41 +2453,49 @@ struct BlockYard {
                 palette = false;
             else if (left && hover >= 0)
                 pickRecipe(hover);
+            // Apply the selected swatch after the recipe resets its default paint.
+            for (int i = 0; i < 7; ++i)
+                if (has("Paint" + std::to_string(i))) tint = i;
             return;
         }
         if (has("MMB") && grip < 0) {
+            if (has("1")) choose(0);
             require(item() == Hammer, "1번 망치를 든 뒤 휠을 눌러 주세요");
             choose(0);
             palette = true;
             hover = -1;
             return;
         }
-        if (has("M") && grip < 0 && hill.y > 0) {
+        if ((has("M") || has("Travel")) && grip < 0 && hill.y > 0) {
             V at = w.player.feet;
             bool nearHill = fabsf(at.x - hill.x) < 23, nearFlat = fabsf(at.x - hill.x - 42) < 19;
             bool nearPad = fabsf(at.x + hill.x) < 22;
             bool nearPort = fabsf(at.x + 27) < 10 && at.z > 12;
-            V destination = nearPort   ? w.spawn
-                            : nearPad  ? V{-24.8f, 0, 16.6f}
-                            : nearFlat ? V{-75.f, 0, 5.f}
-                                       : V{hill.x + (nearHill ? 42.f : 0.f) - 4.5f, 0, hill.z + 72.f};
+            int place = nearPort ? 0 : nearPad ? 4 : nearFlat ? 3 : nearHill ? 2 : 1;
+            if (has("Travel")) {
+                require(in.hover >= 0 && in.hover < 5, "이동할 시험장을 선택하세요");
+                place = in.hover;
+            }
+            V destination = place == 0   ? w.spawn
+                            : place == 4 ? V{-24.8f, 0, 16.6f}
+                            : place == 3 ? V{-75.f, 0, 5.f}
+                                         : V{hill.x + (place == 2 ? 42.f : 0.f) - 4.5f, 0, hill.z + 72.f};
             destination.y = road(destination);
             auto test = w.player;
             test.feet = destination;
             for (auto& b : parts)
                 if (b.alive && playerInside(b, test)) throw std::runtime_error("시험장 이동 지점이 막혔습니다");
             w.player.feet = destination;
-            w.player.velocity = knock = {};
-            w.yaw = nearPort ? -32.f : nearPad ? 180.f : 0.f;
+            w.player.velocity = knock = inheritedMotion = {};
+            standingBlock = standingSeat = -1;
+            w.yaw = place == 0 ? -32.f : place == 4 ? 180.f : 0.f;
             w.pitch = -13.f;
             pinned = wiring = dismantle = false;
             source = -1;
             meterId.clear();
-            note(w, nearPort   ? "조립 작업장"
-                    : nearPad  ? "부두 · 쌍동선"
-                    : nearFlat ? "헬기장 · 화물 헬기"
-                    : nearHill ? "평지 시험장 · 8륜"
-                               : "경사 시험장 · 8륜");
+            static constexpr const char* destinations[] = {
+                "조립 작업장", "경사 시험장 · 8륜", "평지 시험장 · 8륜", "헬기장 · 화물 헬기", "부두 · 쌍동선"};
+            note(w, destinations[place]);
             return;
         }
         if (has("I")) {
@@ -2487,6 +2597,11 @@ struct BlockYard {
         }
         if (has("1") || has("Slot1")) choose(0);
         if (has("2") || has("Slot2")) choose(1);
+        if (has("3") || has("Slot3")) {
+            if (!wiring) pickRecipe(Count + 1);
+            target(w);
+            return;
+        }
         if (has("V")) {
             wiring = !wiring;
             source = -1;
@@ -2592,18 +2707,23 @@ struct BlockYard {
         strain(w);
         power(dt, in.forward);
         auto linkCount = bonds.size();
-        // Track the contact in seat-local space so the worker rides residual
-        // movement without being struck by the aircraft or slipping off it.
-        if (!onSeat(w.player)) standingSeat = -1;
-        V seatLocal;
-        if (live(standingSeat)) {
-            auto& seat = parts[standingSeat];
-            seatLocal = seat.q().inverse() * (w.player.feet - seat.p);
+        // Follow just the rigid transform of the supporting surface. Walking
+        // is solved afterwards, so crossing a seam can change support each tick.
+        updateSupport(w.player);
+        V localFeet, surfaceVelocity;
+        float oldYaw = 0;
+        if (live(standingBlock)) {
+            auto& deck = parts[standingBlock];
+            oldYaw = deck.yaw;
+            localFeet = deck.q().inverse() * (w.player.feet - deck.p);
         }
         integrate(w, in);
-        if (live(standingSeat)) {
-            auto& seat = parts[standingSeat];
-            w.player.feet = seat.p + seat.q() * seatLocal;
+        if (live(standingBlock)) {
+            auto& deck = parts[standingBlock];
+            V carried = deck.p + deck.q() * localFeet;
+            surfaceVelocity = (carried - w.player.feet) / dt;
+            w.player.feet = carried;
+            w.yaw = std::remainder(w.yaw + std::remainder(deck.yaw - oldYaw, 360.f), 360.f);
         }
         // Recompute drive interlocks in the same tick as a crash or stretched cable.
         auto oldSupply = groups();
@@ -2641,8 +2761,27 @@ struct BlockYard {
                 if (desired.len() > 4) desired = desired.unit() * 4;
             }
             V beforeMove = h.feet;
-            w.physics.move(h, desired + knock, in.jump && !releaseJump, 9.f, dt);
-            if (!onSeat(h) || !h.grounded) standingSeat = -1;
+            bool jumping = in.jump && !releaseJump;
+            if (h.grounded) inheritedMotion = {};
+            int riser = jumping ? -1 : deckStep(h, desired * dt, oldSupply);
+            w.physics.move(h, desired + knock + inheritedMotion, jumping, 9.f, dt);
+            // A rounded capsule just touching the edge of a stair can lose
+            // contact for a tick. Keep the boot sole supported up to its rim.
+            if (!jumping && live(standingBlock) && h.velocity.y <= 0 && knock.sq() < .01f) {
+                const auto& floor = parts[live(riser) ? riser : standingBlock];
+                V local = floor.q().inverse() * (h.feet - floor.p), e = floor.half();
+                if (fabsf(local.y - floor.spec().h) < .1f &&
+                    flat(local - clamp(local, -e, e)).sq() < h.radius * h.radius) {
+                    h.feet.y = floor.p.y + floor.spec().h;
+                    h.velocity.y = 0;
+                    h.grounded = true;
+                }
+            }
+            if (live(standingBlock) && !h.grounded) {
+                inheritedMotion = flat(surfaceVelocity);
+                if (inheritedMotion.len() > 55.f) inheritedMotion = inheritedMotion.unit() * 55.f;
+                h.velocity.y += std::clamp(surfaceVelocity.y, -20.f, 20.f);
+            }
             float surface = afloat(h.feet) ? std::max(0.f, water.y - .38f) : road(h.feet);
             if (surface > 0 && h.feet.y <= surface + .04f && h.velocity.y <= 0) {
                 h.feet.y = surface;
@@ -2658,6 +2797,8 @@ struct BlockYard {
                 h.velocity = {};
                 knock = {};
             }
+            updateSupport(h);
+            if (h.grounded) inheritedMotion = {};
             V travel = flat(h.feet - beforeMove);
             float distance = std::min(travel.len(), desired.len() * dt);
             float run = std::min(1.f, distance / (9.f * dt));
@@ -2754,6 +2895,8 @@ struct BlockYard {
                  {"pushing", name(pushing)},
                  {"useFrames", useFrames},
                  {"standingSeat", name(standingSeat)},
+                 {"standingBlock", name(standingBlock)},
+                 {"inheritedMotion", inheritedMotion.json()},
                  {"parts", objects},
                  {"heldPose", poses},
                  {"placementPreview", guide},
@@ -2839,6 +2982,8 @@ struct BlockYard {
         grip = index(s.str("grip"));
         driver = index(s.str("driver"));
         standingSeat = index(s.str("standingSeat"));
+        standingBlock = index(s.str("standingBlock", s.str("standingSeat")));
+        inheritedMotion = flat(vec(s.at("inheritedMotion")));
         source = index(s.str("source"));
         for (auto& obj : s.at("held").items())
             held.push_back(get(obj.text()));
@@ -2889,6 +3034,7 @@ struct BlockYard {
         palette = s.yes("palette");
         dismantle = s.yes("dismantle");
         pushing = index(s.str("pushing"));
+        updateSupport(w.player);
         useFrames = 0;
         wiring = s.yes("wiring");
         turn = s.num("turn");

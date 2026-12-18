@@ -8,6 +8,11 @@ description: 해온 블럭에서 부품과 전선망을 조립하고 충돌·하
 이 스킬 디렉터리에서 세 단계 위가 키트 루트다. Python 3.11 이상이 필요하다. 모든 명령은 여기서 `.\haeon.cmd`로 실행한다. 프로젝트를 먼저 복제해 예제 원본을 보존한다.
 
 
+- `deck-work.json`으로 공중 하차 후 옆 발판에서 좌클릭 조립과 우클릭 수리를 시험한다. `state.standingBlock`이 `pilot`, `walkway`, `built1` 순서로 바뀌고 `blocks.parts`의 `built1.hp`가 수리 후 1로 돌아오는지 확인한다.
+- `ride-deck.json`은 차와 배 각각에서 정지한 플레이어의 발밑 기준 상대 좌표가 유지되고, 걸어서 `deckL`에서 `deckR`로 건너갈 때 `state.health`가 100인지 검사한다. 웹판은 마우스로 입장한 뒤 잠금, 1·2·3 도구 전환, 휠 클릭 부품 선택 후 잠금 복귀도 확인한다.
+- `{"op":"block","cmd":"slot","slot":3}`은 전선을 선택한다. 모바일 망치 버튼은 `{"op":"step","buttons":["1","MMB"]}`, 보라색 가로보 적용은 `{"op":"step","buttons":["LMB","Paint6"],"hover":2}`로 재현한다. 색상은 Paint0부터 Paint6까지, 부품은 카탈로그의 0번부터 시작한다.
+- `{"op":"step","buttons":["Travel"],"hover":3}`은 시험장 이동에서 헬기장을 선택한다. 번호 0~4는 작업장, 경사, 평지, 헬기장, 부두 순서다.
+
 - `hover.json`에서 `{"op":"step","use":true,"holdE":true,"frames":40}`은 시동을 유지한 채 하차한다. 공중에서는 `driver`가 비고 `standingSeat`가 조종대 ID가 된다. `hoverActive`, `hoverHeight`, 배터리 잔량을 확인하고 `use: true`로 재탑승한다. CLI의 `block exit`도 같은 하차 규칙을 쓴다.
 
 - `solar-flight.json`은 좌우에 90도로 장착한 태양광 패널과 동체를 함께 선회시킨다. 각 부품의 장착 각도 차이는 유지하고 `frameYaw`, `pitch`, `bank`는 같아야 한다.

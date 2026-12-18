@@ -250,9 +250,18 @@ int main(int argc, char** argv) try {
         Input tool;
         tool.buttons = {"2"};
         w.tick(tool);
-        tool.buttons = {"3", "9", "0", "Tab"};
+        tool.buttons = {"9", "0", "Tab"};
         w.tick(tool);
-        require(b.item() == BlockYard::Bat && !b.showPlan, "Only two tools should be selectable");
+        require(b.item() == BlockYard::Bat && !b.showPlan, "Unused number keys changed tools");
+        tool.buttons = {"3"};
+        w.tick(tool);
+        require(b.wiring && w.state.integer("slot") == 3 && !b.showPlan, "Wire shortcut");
+        tool.buttons = {"1", "MMB"};
+        w.tick(tool);
+        require(b.palette && !b.wiring, "Tap hammer from wire mode");
+        pick.buttons = {"LMB", "Paint6"};
+        w.tick(pick);
+        require(!b.palette && b.hammerPaint() == 6, "Select part and swatch together");
         tool.buttons = {"1"};
         w.tick(tool);
         require(b.item() == BlockYard::Hammer && b.selection == BlockYard::Beam, "Lost hammer selection");
@@ -767,6 +776,75 @@ int main(int argc, char** argv) try {
         // Exiting during a climb leaves upward momentum, even with no lift.
         run(hover, 40);
         require(piece(hover, "pilot").v.y < 0, "Unpowered craft must fall after coasting up");
+        // Local footing survives turns, heave, and the gap between adjacent
+        // pieces. The worker's own commands never steer the platform.
+        for (bool boat : {false, true}) {
+            World ride(data, root);
+            auto& yard = *ride.yard;
+            V at = boat ? V{21, .42f, 99} : V{-90, 0, -10};
+            create(ride, "carrier", boat ? "boat" : "wheels", at, {0, 0, -13});
+            auto& body = yard.parts[yard.get("carrier")];
+            body.steering = .8f;
+            float top = body.spec().h;
+            create(ride, "deckL", "brick", at + V{-1, top, 0}, {0, 0, -13});
+            create(ride, "deckR", "brick", at + V{1, top, 0}, {0, 0, -13});
+            ride.player.feet = at + V{-1, top + .75f, 0};
+            ride.player.grounded = !boat; // Also cover the first tick after a warp.
+            ride.yaw = 0;
+            V reference{-1, .75f, 0};
+            for (int frame = 0; frame < 45; ++frame) {
+                ride.tick({});
+                const auto& deck = piece(ride, "deckL");
+                const auto& base = piece(ride, "carrier");
+                V actual = base.q().inverse() * (ride.player.feet - base.p) - up * top;
+                require(ride.player.grounded && yard.standingBlock == yard.get("deckL") &&
+                            (actual - reference).len() < .002f && fabsf(ride.yaw - deck.yaw) < .002f &&
+                            yard.hits == 0 && yard.health == 100, "Moving deck drift or self-hit");
+            }
+            require((piece(ride, "carrier").p - at).len() > 3, "Carrier did not move");
+            run(ride, 22, Input{1, 0});
+            require(yard.standingBlock == yard.get("deckR") && ride.player.grounded,
+                    "Transfer to neighbouring moving block");
+            World copy(data, root, ride.snapshot());
+            run(copy, 15);
+            require(copy.state.str("standingBlock") == "deckR", "Standing block restore");
+            Input leap;
+            leap.jump = true;
+            copy.tick(leap);
+            require(!copy.player.grounded && copy.yard->standingBlock == -1, "Jump must release platform");
+            run(copy, 6);
+            require(copy.player.feet.y > piece(copy, "deckR").p.y + 1, "Jump stuck to moving floor");
+        }
+        World workshop(data, root);
+        create(workshop, "walkway", "plate", {-24, 1.15f, 5});
+        create(workshop, "workbay", "plate", {-24, 1.15f, 7});
+        start(workshop, "pilot", {-16, 0, 6});
+        run(workshop, 160, rise);
+        workshop.action(operation("exit"));
+        run(workshop, 31, Input{-1, 0});
+        run(workshop, 27);
+        workshop.look(A{-48, -130});
+        auto toolInput = [&](string button) {
+            Input input;
+            input.buttons = {button};
+            workshop.tick(input);
+        };
+        require(workshop.state.str("standingBlock") == "walkway" && workshop.state.yes("hoverActive"),
+                "Transfer from pilot seat to helicopter deck");
+        toolInput("LMB");
+        auto& yard = *workshop.yard;
+        require(yard.groups().same(yard.get("built1"), yard.get("pilot")), "Mid-air hammer placement");
+        yard.parts[yard.get("built1")].hp = .48f;
+        toolInput("RMB");
+        require(piece(workshop, "built1").hp == 1 && yard.onTop(workshop.player, yard.get("walkway")),
+                "Mid-air hammer repair");
+        workshop.look(A{-32, 0});
+        run(workshop, 23, Input{0, -1});
+        require(workshop.state.str("standingBlock") == "built1" && workshop.player.grounded,
+                "Step onto new block");
+        workshop.action(operation("scrap", "built1"));
+        run(workshop, 25);
+        require(workshop.state.str("standingBlock") == "workbay", "Reacquire floor after removal");
         auto flight = [&](bool twin, bool loaded) {
             World w(data, root);
             if (!twin) w.action(operation("unwire", "cargoCell", "rotorR"));

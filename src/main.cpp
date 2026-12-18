@@ -137,6 +137,7 @@ struct App {
                     keys.push=op.yes("push");
                     keys.gHeld=op.yes("holdG");
                     keys.eHeld=op.yes("holdE");
+                    keys.hover=op.integer("hover",-1);
                     world->look(op.at("look"));
                     int n = op.integer("frames", 1);
                     require(n >= 1 && n <= 216000, "Invalid frame count");

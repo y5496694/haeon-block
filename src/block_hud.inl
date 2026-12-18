@@ -354,28 +354,28 @@ if (w.yard) {
         float span = std::min(399.f, W * .5f - 14);
         block(mid - span, 639, mid + span, 678, navy);
         text(mid, 648, hint, 17, white, 1);
-        for (int j = 0; j < 2; j++) {
-            float a = mid - 109 + 112.f * j, cx = a + 53;
-            bool on = !wire && j == y.slot;
+        for (int j = 0; j < 3; j++) {
+            float a = mid - 165 + 112.f * j, cx = a + 53;
+            bool on = wire ? j == 2 : j == y.slot;
             block(a, 688, a + 106, 782, on ? gold : slate);
             block(a + 3, 691, a + 103, 779, on ? slate : navy);
             text(a + 10, 695, std::to_string(j + 1), 16, on ? gold : dim);
-            icon(B::tools[j], cx - (j ? 0 : 7), 727);
+            icon(j == 2 ? B::Count + 2 : B::tools[j], cx - (j ? 0 : 7), 727);
             if (!j) {
                 block(a + 69, 694, a + 99, 722, navy);
                 icon(y.selection, a + 84, 709, .63f, y.hammerPaint());
                 block(a + 69, 721, a + 99, 724, colors[y.hammerPaint()]);
             }
-            text(cx, 750, B::labels[B::tools[j]], 16, on ? gold : white, 1);
+            text(cx, 750, j == 2 ? "전선" : B::labels[B::tools[j]], 16, on ? gold : white, 1);
         }
-        if (hammer && W >= 730) {
+        if (hammer && W >= 810) {
             string fit = !y.showPlan ? "배치할 곳 조준" : !y.validPlan ? "공간 부족"
                        : y.planPins ? string(y.planUnder ? "아래 결합  " : "결합  ") + std::to_string(y.planPins) + " 핀"
                                     : "배치 가능";
-            panel(mid + 121, 698, mid + 333, 772, colors[y.hammerPaint()]);
-            text(mid + 136, 707, s.str("part"), 18, white);
-            text(mid + 136, 739, fit, 16, y.validPlan ? cyan : dim);
-            text(mid + 316, 709, num(y.turn) + "°", 15, gold, 2);
+            panel(mid + 177, 698, mid + 389, 772, colors[y.hammerPaint()]);
+            text(mid + 192, 707, s.str("part"), 18, white);
+            text(mid + 192, 739, fit, 16, y.validPlan ? cyan : dim);
+            text(mid + 372, 709, num(y.turn) + "°", 15, gold, 2);
         }
     }
     auto button = [&](float top, string caption, bool focus = false) {
@@ -393,7 +393,7 @@ if (w.yard) {
                                "휠  회전    B  아래 결합    C  색상    들고 1  미리보기    우클릭  미리보기 취소",
                                "G  들기 / 던지기     좌클릭  들고 바로 배치     F  내려놓기     X  한 개 분리",
                                "G 길게  힘 조절과 궤적 확인     우클릭  취소     E  급유·탑승",
-                               "V  전선 모드 켜기·끄기     좌클릭 / E  양쪽 단자 연결     우클릭  전선 제거",
+                               "3  전선 선택    V  전환    좌클릭 / E  양쪽 단자 연결     우클릭  전선 제거",
                                "I  배터리 고정     N  다음 4개     Y  일조량",
                                "탑승 후 E  시동     E 길게  하차     W S  전후진     A D  방향",
                                "차 뒤 Ctrl + WASD  밀기     헬기 Space  상승 / Shift  하강",

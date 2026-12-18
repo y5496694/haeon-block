@@ -118,7 +118,13 @@ template <class Emit> void drawBlocks(Scene& scene, const World& w, Emit emit) {
     }
     auto place = [&](int i) {
         for (size_t j = 0; j < y.held.size() && j < y.ghost.size(); j++)
-            if (y.held[j] == i) return M::pose(y.ghost[j], Q::axis(up, y.angles[j] * rad));
+            if (y.held[j] == i) {
+                int anchor = y.building ? y.aim : y.standingBlock;
+                auto q = Q::axis(up, y.angles[j] * rad);
+                if (!y.live(anchor)) return M::pose(y.ghost[j], q);
+                const auto& base = y.parts[anchor];
+                return M::pose(base.visualPoint(y.ghost[j]), base.tilt() * q);
+            }
         return y.parts[i].visualPose();
     };
     auto jack = [&](int i) {
@@ -416,6 +422,10 @@ template <class Emit> void drawBlocks(Scene& scene, const World& w, Emit emit) {
     }
     frame = {};
     auto guide = [&](const B::Part& p, bool valid) {
+        if (y.live(y.aim)) {
+            const auto& mount = y.parts[y.aim];
+            frame = M::pose(mount.visualPoint({}), mount.tilt());
+        }
         V e = p.half();
         int paint = valid ? Glow : Hot;
         for (float i : {-1.f, 1.f})
@@ -430,6 +440,7 @@ template <class Emit> void drawBlocks(Scene& scene, const World& w, Emit emit) {
                 cord(valid ? p.paint : Hot, top, top + across, .061f);
                 cord(valid ? p.paint : Hot, top, top + along, .061f);
             }
+        frame = {};
     };
     if (!w.paused) {
         if (y.showPlan) guide(y.plan, y.validPlan);
@@ -487,10 +498,10 @@ template <class Emit> void drawBlocks(Scene& scene, const World& w, Emit emit) {
     float lean = pushing ? -22.f : seated ? 0.f : carrying ? -3.f : -gait * 12.f - 6 * strike;
     auto root = M::pose(w.player.feet, Q::axis(up, w.yaw * rad));
     if (seated) root = place(y.driver) * M::pose({0, .46f, 0}, {});
-    else if (y.onSeat(w.player)) {
-        const auto& seat = y.parts[y.standingSeat];
-        root = place(y.standingSeat) * M::pose(seat.q().inverse() * (w.player.feet - seat.p),
-                                                Q::axis(up, (w.yaw - seat.yaw) * rad));
+    else if (y.onTop(w.player, y.standingBlock)) {
+        const auto& deck = y.parts[y.standingBlock];
+        root = place(y.standingBlock) * M::pose(deck.q().inverse() * (w.player.feet - deck.p),
+                                                Q::axis(up, (w.yaw - deck.yaw) * rad));
     }
     frame = root;
     auto link = [&](int m, V a, V b, float width, float depth) {

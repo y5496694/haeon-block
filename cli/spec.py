@@ -54,7 +54,7 @@ OPS = {
     "trial": "inputs:controls",
     "rival": "samples:ghostpath",
     **ACTIONS,
-    "step": "buttons?:buttonList frames?:ticks move?:v2 look?:v2 jump?:bool use?:bool sprint?:bool push?:bool holdG?:bool holdE?:bool",
+    "step": "buttons?:buttonList frames?:ticks move?:v2 look?:v2 jump?:bool use?:bool sprint?:bool push?:bool holdG?:bool holdE?:bool hover?:choiceIndex",
     "audit": "",
     "pose": "id:id",
     "wind": "id:id enabled?:bool wind?:v3 gust?:v3 advance?:ticks",
@@ -198,7 +198,8 @@ LISTS = {
 LIMITS = {
     "socketIndex": (0, 23),
     "blockPaint": (0, 6),
-    "beltSlot": (1, 2),
+    "beltSlot": (1, 3),
+    "choiceIndex": (0, 19),
     "beltPage": (1, 1),
     "cursor": (0, 216000),
     "ppu": (4, 128),

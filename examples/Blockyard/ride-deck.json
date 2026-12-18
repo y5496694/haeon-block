@@ -1,0 +1,23 @@
+[
+  {"op":"block","cmd":"spawn","kind":"wheels","id":"carrier","at":[-90,0,-10],"velocity":[0,0,-13]},
+  {"op":"block","cmd":"spawn","kind":"brick","id":"deckL","at":[-91,1.5,-10]},
+  {"op":"block","cmd":"spawn","kind":"brick","id":"deckR","at":[-89,1.5,-10]},
+  {"op":"warp","at":[-91,2.25,-10],"look":[-26,0]},
+  {"op":"step","frames":12},
+  {"op":"state"},
+  {"op":"step","frames":45},
+  {"op":"state"},
+  {"op":"step","move":[1,0],"frames":22},
+  {"op":"state"},
+  {"op":"reset"},
+  {"op":"block","cmd":"spawn","kind":"boat","id":"carrier","at":[21,0.42,99],"velocity":[0,0,-13]},
+  {"op":"block","cmd":"spawn","kind":"brick","id":"deckL","at":[20,1.6199999999999999,99]},
+  {"op":"block","cmd":"spawn","kind":"brick","id":"deckR","at":[22,1.6199999999999999,99]},
+  {"op":"warp","at":[20,2.37,99],"look":[-26,0]},
+  {"op":"step","frames":12},
+  {"op":"state"},
+  {"op":"step","frames":45},
+  {"op":"state"},
+  {"op":"step","move":[1,0],"frames":22},
+  {"op":"state"}
+]

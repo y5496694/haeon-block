@@ -277,6 +277,35 @@ class Engine(unittest.TestCase):
         self.assertEqual((back["driver"], back["standingSeat"]), ("pilot", ""))
         self.assertTrue(back["running"] and not back["hoverActive"])
 
+    def test_block_decks(self):
+        self.template("blockyard")
+
+        def replay(name):
+            result = self.cli("simulate", "--ops", "@" + str(self.root / (name + ".json")))
+            return [row["snapshot"] for row in result["results"]]
+
+        def piece(snapshot, name):
+            return next(p for p in snapshot["blocks"]["parts"] if p["id"] == name)
+
+        seat, first, damaged, repaired, last = replay("deck-work")
+        self.assertEqual(seat["state"]["standingSeat"], "pilot")
+        self.assertEqual(first["state"]["standingBlock"], "walkway")
+        self.assertEqual(first["state"]["hammerPins"], 4)
+        self.assertLess(piece(damaged, "built1")["hp"], 1)
+        self.assertEqual(piece(repaired, "built1")["hp"], 1)
+        self.assertEqual(last["state"]["standingBlock"], "built1")
+        self.assertTrue(last["state"]["hoverActive"] and last["grounded"])
+        rides = replay("ride-deck")
+        self.assertEqual(len(rides), 6)
+        for a, b, c in (rides[:3], rides[3:]):
+            self.assertEqual([p["state"]["standingBlock"] for p in (a, b, c)], ["deckL", "deckL", "deckR"])
+            self.assertGreater(abs(a["at"][2] - b["at"][2]), 3)
+            for i in range(3):
+                offset_a = a["at"][i] - piece(a, "deckL")["at"][i]
+                offset_b = b["at"][i] - piece(b, "deckL")["at"][i]
+                self.assertAlmostEqual(offset_a, offset_b, delta=.003)
+            self.assertTrue(all(p["state"]["health"] == 100 and p["grounded"] for p in (a, b, c)))
+
     def test_block_tools(self):
         self.template("blockyard")
 
@@ -291,7 +320,17 @@ class Engine(unittest.TestCase):
         self.assertEqual((held["tool"], moved["tool"], selected["tool"]), ("carry", "bat", "hammer"))
         self.assertEqual(moved["count"], placed["count"])
         self.assertEqual(selected["hammerPart"], "beam")
-        self.media(dict(op="block", cmd="slot", slot=3), fail=True)
+        wire = self.media(dict(op="block", cmd="slot", slot=3))["snapshot"]["state"]
+        self.assertEqual((wire["tool"], wire["slot"]), ("wire", 3))
+        touch = self.media(
+            dict(op="step", buttons=["Travel"], hover=3),
+            dict(op="step", buttons=["3"]),
+            dict(op="step", buttons=["1", "MMB"]),
+            dict(op="step", buttons=["LMB", "Paint6"], hover=2),
+        )["snapshot"]
+        self.assertAlmostEqual(touch["at"][0], -75)
+        self.assertEqual((touch["state"]["hammerPart"], touch["state"]["hammerPaint"]), ("beam", 6))
+        self.media(dict(op="block", cmd="slot", slot=4), fail=True)
         self.media(dict(op="block", cmd="slot", slot=1, page=2), fail=True)
         initial, first, target, added, aimed, removed, reconnected, done = replay("wiring")
         self.assertEqual(first["cables"], initial["cables"])

@@ -1,0 +1,20 @@
+[
+  {"op":"block","cmd":"spawn","kind":"plate","id":"walkway","at":[-24,1.15,5]},
+  {"op":"block","cmd":"spawn","kind":"plate","id":"workbay","at":[-24,1.15,7]},
+  {"op":"warp","at":[-16,0,6],"look":[-12,90]},
+  {"op":"block","cmd":"enter","id":"pilot"},
+  {"op":"block","cmd":"switch","id":"pilot","on":true},
+  {"op":"step","frames":160,"jump":true},
+  {"op":"step","use":true,"holdE":true,"frames":36},
+  {"op":"state"},
+  {"op":"step","move":[-1,0],"frames":31,"look":[-12,0]},
+  {"op":"step","frames":22,"look":[-48,-130]},
+  {"op":"state"},
+  {"op":"step","buttons":["LMB"],"frames":1},
+  {"op":"block","cmd":"impact","id":"built1","velocity":[0,0,7]},
+  {"op":"state"},
+  {"op":"step","buttons":["RMB"],"frames":1},
+  {"op":"state"},
+  {"op":"step","frames":23,"look":[-32,0],"move":[0,-1]},
+  {"op":"state"}
+]

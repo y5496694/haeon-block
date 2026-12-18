@@ -2,7 +2,8 @@ import {prepare} from "./core.js";
 import {raceOverlay} from "./race.js";
 import {graphics} from "./gl.js";
 const $=s=>document.getElementById(s);
-const canvas=$("world"),touch=matchMedia("(pointer:coarse)").matches||navigator.maxTouchPoints>0;
+const canvas=$("world");
+let touch=matchMedia("(pointer:coarse)").matches||navigator.maxTouchPoints>0;
 function fail(e){
     $("error").hidden=false;$("error").textContent=String(e.stack||e);
     console.error(e);
@@ -65,6 +66,9 @@ async function bytes(path,start,len){
 }
 const mod=await window.Haeon(window.localGame?{wasmBinary:await bytes("haeon.wasm")}:{});
 const {run,fill,game,files,init,geometry,settle}=await prepare(mod,bytes);
+// Touch-capable laptops still need mouse capture when a mouse starts play.
+if(game.blocks)touch=matchMedia("(pointer:coarse)").matches;
+let mouseMode=!touch,lockPending=false;
 function sprites(){
     const screen=canvas.getContext("2d"),source=document.createElement("canvas"),ctx=source.getContext("2d");
     return {clear(){},error(){return 0},render(s){
@@ -163,7 +167,7 @@ function render(){
     $("hint").textContent=s.prompt;
     $("aim").hidden=hud.reticle===false||s.won||s.cinematic;
     if(yard){
-        if(playing&&!paused)look=s.look;
+        if(playing&&!paused&&s.frame!==stats?.frame)look=s.look;
         yard.update(s);
     }
     stats={blocks:yard?s.state:null,race:race?s.state:null,geometry:s.geometry,meshTransfer:{...transfer},frame:s.frame,draws:s.draw.length,eye:s.eye,stream:s.stream,players:packet?Object.keys(packet.players).length:0,zone:packet?.zone??null};
@@ -174,20 +178,35 @@ function turn(x,y){
     look[0]=Math.max(-89,Math.min(89,look[0]-y*.16));look[1]=(look[1]-x*.16)%360;
 }
 function grab(){
-    if(!race&&!game.plane&&!touch&&document.pointerLockElement!==canvas)canvas.requestPointerLock?.()?.catch(()=>yard?.freeMouse());
+    if(race||game.plane||!mouseMode||lockPending||document.pointerLockElement===canvas)return;
+    if(!canvas.requestPointerLock){yard?.lockHint(true,true);return;}
+    canvas.focus({preventScroll:true});
+    lockPending=true;
+    function denied(){lockPending=false;yard?.lockHint(true);}
+    try{canvas.requestPointerLock()?.catch(denied);}catch{denied();}
 }
+canvas.tabIndex=-1;
+document.addEventListener("pointerlockerror",()=>{lockPending=false;yard?.lockHint(true);});
+document.addEventListener("pointerlockchange",()=>{
+    lockPending=false;
+    if(document.pointerLockElement===canvas)yard?.lockHint(false);
+    else if(yard&&playing&&!paused&&!yard.open()&&!yard.closing())toggle();
+});
 canvas.onpointerdown=e=>{
     if(yard && e.pointerType==="mouse" && playing && !paused){
         e.preventDefault();
-        if(document.pointerLockElement===canvas||touch||yard.free)pressed.add(["LMB","MMB","RMB"][e.button]);
-        else grab();
+        mouseMode=true;
+        if(document.pointerLockElement!==canvas && canvas.requestPointerLock){grab();return;}
+        const button=["LMB","MMB","RMB"][e.button];
+        if(button)pressed.add(button);
+        if(!canvas.requestPointerLock){canvas.setPointerCapture(e.pointerId);drag=e;}
         return;
     }
     if(e.pointerType==="mouse"){if(game.gallery&&e.button===0)pressed.add("KeyE");grab();}
     else{canvas.setPointerCapture(e.pointerId);drag=e;}
 };
 canvas.onpointermove=e=>{
-    if(document.pointerLockElement===canvas||(yard?.free&&e.pointerType==="mouse"&&!paused&&playing))turn(e.movementX,e.movementY);
+    if(document.pointerLockElement===canvas&&!paused&&playing)turn(e.movementX,e.movementY);
     else if(drag&&drag.pointerId===e.pointerId){turn((e.clientX-drag.clientX)*1.8,(e.clientY-drag.clientY)*1.8);drag=e;}
 };
 canvas.onlostpointercapture=()=>{drag=null};
@@ -214,7 +233,7 @@ function toggle(){
     paused=!paused;resetInput();
     if(race&&audio)(paused?audio.suspend():audio.resume()).catch(console.warn);
     if(paused){document.exitPointerLock?.();$("menu").showModal();}
-    else{$("menu").close();grab();}
+    else{$("menu").close();if(!yard?.open())grab();}
 }
 window.onkeydown=e=>{
     if(!playing||e.repeat)return;
@@ -240,9 +259,6 @@ window.onblur=()=>{
     resetInput();
     if((race||yard)&&playing&&!paused&&!online)toggle();
 };
-if(yard)document.addEventListener("pointerlockchange",()=>{
-    if(!document.pointerLockElement&&playing&&!paused&&!yard.open()&&!yard.closing())toggle();
-});
 $("pause").onclick=$("resume").onclick=toggle;
 $("menu").oncancel=e=>{e.preventDefault();toggle()};
 const saveKey="haeon:"+game.revision;
@@ -394,8 +410,9 @@ function loop(now){
     }else if(paused){acc=0;requestAnimationFrame(loop);return;}
     render();requestAnimationFrame(loop);
 }
-$("play").onclick=()=>{
+$("play").onclick=event=>{
     if(playing)return;
+    if(yard&&event.pointerType)mouseMode=event.pointerType==="mouse";
     if(race){
         race.begin(run,pressed.has("KeyG"),false);
         if(!pressed.has("KeyG"))pressed.add("KeyE");
