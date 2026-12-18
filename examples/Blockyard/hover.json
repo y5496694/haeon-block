@@ -1,0 +1,15 @@
+[
+  {"op":"block","cmd":"spawn","id":"panelL","kind":"solar","at":[-23,1.15,7],"yaw":90},
+  {"op":"block","cmd":"spawn","id":"panelR","kind":"solar","at":[-19,1.15,7],"yaw":-90},
+  {"op":"block","cmd":"wire","id":"panelL","to":"liftCell"},
+  {"op":"block","cmd":"wire","id":"panelR","to":"liftCell"},
+  {"op":"warp","at":[-16,0,6],"look":[-12,90]},
+  {"op":"block","cmd":"enter","id":"pilot"},
+  {"op":"block","cmd":"switch","id":"pilot","on":true},
+  {"op":"step","frames":160,"jump":true},
+  {"op":"step","frames":40,"move":[0.15,0.5],"holdE":true,"use":true,"jump":true},
+  {"op":"state"},
+  {"op":"step","frames":240,"look":[-18,-62]},
+  {"op":"state"},
+  {"op":"step","frames":2,"use":true}
+]

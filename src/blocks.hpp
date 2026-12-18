@@ -63,7 +63,8 @@ struct BlockYard {
         float yaw = 0, hp = 1, load = 0, oil = 0, stress = 0, spin = 0;
         double charge = 0;
         bool on = false, alive = true;
-        float rpm = 0, steering = 0, pitch = 0, bank = 0;
+        float rpm = 0, steering = 0, pitch = 0, bank = 0, frameYaw = 0;
+        float hoverHeight = -1;
         std::array<float, 4> travel{};
         int contacts = 0, shaftMotors = 0;
         float support = 0, pressure = 0, grade = 0, output = 0, topSpeed = 0;
@@ -76,6 +77,16 @@ struct BlockYard {
         V center() const { return p + up * (spec().h * .5f); }
         V half() const { return V{float(spec().w), spec().h, float(spec().d)} * .5f; }
         Q q() const { return Q::axis(up, yaw * rad); }
+        // Pitch and bank belong to the vehicle. A rotated attachment keeps
+        // its own mounting angle, but never changes the axes of that tilt.
+        M visualPose() const {
+            auto heading = Q::axis(up, frameYaw * rad);
+            auto tilt = heading * Q::euler({pitch, 0, bank}) * heading.inverse();
+            return M::pose(p + (pivot - tilt * pivot), tilt * q());
+        }
+        V localJack() const {
+            return {type == Wheels ? -1.67f : 0, spec().h - .15f, spec().d * .5f + .14f};
+        }
         V stud(int i) const {
             auto& s = spec();
             return p + q() * V{float(i % s.w) - .5f * (s.w - 1), 0, float(i / s.w) - .5f * (s.d - 1)};
@@ -121,6 +132,8 @@ struct BlockYard {
         swing = 0, stun = 0, breaks = 0, hits = 0, lastPins = 0, warning = 0;
     float health = 100, day = 1, walk = 0, reach = 11, turn = 0, extent = 48;
     V knock, point, gaitDir{0, 0, -1};
+    int standingSeat = -1;
+    bool releaseMove = false, releaseJump = false;
     bool wiring = false, allowed = false;
     enum Tool { Hammer = Count, Bat };
     static constexpr int tools[] = {Hammer, Bat};
@@ -167,9 +180,7 @@ struct BlockYard {
     }
     V jack(int i) const {
         auto& b = parts[i];
-        auto tilt = b.q() * Q::euler({b.pitch, 0, b.bank}) * b.q().inverse();
-        V offset = b.q() * V{b.type == Wheels ? -1.67f : 0, b.spec().h - .15f, b.spec().d * .5f + .14f};
-        return b.p + b.pivot + tilt * (offset - b.pivot);
+        return b.visualPose() * b.localJack();
     }
     // The visible jack is outside the body's box. Pick it separately without letting a
     // wire in front of it steal the add action, or reaching through intervening blocks.
@@ -394,6 +405,8 @@ struct BlockYard {
             p.steering = j.num("steering");
             p.pitch = j.num("pitch");
             p.bank = j.num("bank");
+            p.frameYaw = j.num("frameYaw", p.yaw);
+            p.hoverHeight = j.num("hoverHeight", -1);
             p.pivot = vec(j.at("pivot"));
             p.lastImpulse = j.num("impulse");
             p.hitFrame = j.integer("hitFrame", -1000);
@@ -434,6 +447,7 @@ struct BlockYard {
                 parts[j].on = false;
                 parts[j].rpm = 0;
                 parts[j].pitch = parts[j].bank = 0;
+                parts[j].pivot = {};
                 parts[j].travel = {};
             }
         // Tethers to fixed stations unplug. Internal cables stay with a lifted vehicle.
@@ -585,6 +599,7 @@ struct BlockYard {
                 if (live(j) && parts[j].type == Control && g.same(i, j)) parts[j].on = false;
         }
         parts[i].on = value;
+        parts[i].hoverHeight = -1;
     }
     struct BatteryBank {
         vector<int> cells, panels, generators;
@@ -740,6 +755,8 @@ struct BlockYard {
             }
         for (auto& [_, bank] : banks)
             balance(bank, step);
+        for (auto& p : parts)
+            if (p.type == Control && !p.on) p.hoverHeight = -1;
     }
     // Apply a normal impulse at one face. Compute all paths before removing any joints.
     // The shortest bond path and inward depth both attenuate transmitted shock.
@@ -999,7 +1016,7 @@ struct BlockYard {
         vector<int> ids;
         float mass = 0, minY = 1e5f;
         V v;
-        int axle = -1, blade = -1, hull = -1, motors = 0;
+        int axle = -1, blade = -1, hull = -1, motors = 0, controller = -1;
         vector<int> axles, blades, hulls;
         V pivot;
         float roadLevel = 0;
@@ -1141,6 +1158,13 @@ struct BlockYard {
                                                 : 0.f)
                               : 0.f;
         float yaw = piloted ? -input.side * 83.f * dt * authority : 0;
+        // The altitude controller requests lift through the same rotor limits
+        // as the pilot. An unpowered or overloaded aircraft can still descend.
+        bool altitudeHold = !piloted && live(r.controller) && parts[r.controller].hoverHeight >= 0;
+        if (altitudeHold) {
+            const auto& seat = parts[r.controller];
+            climb = std::clamp(1.4f * (seat.hoverHeight - seat.p.y), -5.f, 5.f);
+        }
         float drive = piloted ? input.forward : 0;
         float gravity = w.physics.gravity;
         float accel = std::clamp(gravity + 3.7f * (climb - r.v.y), 0.f, gravity * margin);
@@ -1150,7 +1174,7 @@ struct BlockYard {
             turnAssembly(r, r.pivot, yaw);
             if (piloted) w.yaw += yaw;
             auto heading = piloted ? parts[driver].q() * front : blade.q() * front;
-            r.v += (heading * (drive * 19.f) - flat(r.v)) * (1.35f * dt * authority);
+            r.v += (heading * (drive * 19.f) - flat(r.v)) * ((altitudeHold ? 3.8f : 1.35f) * dt * authority);
         }
         blade.pitch += (-10.f * drive * authority - blade.pitch) * .09f;
         blade.bank += (yaw * 7.f - blade.bank) * .12f;
@@ -1206,6 +1230,7 @@ struct BlockYard {
                 auto& r = objects[group.find(i)];
                 float m = p.spec().mass;
                 r.ids.push_back(i);
+                if (p.type == Control && p.on) r.controller = i;
                 r.mass += m;
                 r.minY = std::min(r.minY, p.p.y);
                 r.v += p.v * m;
@@ -1243,9 +1268,13 @@ struct BlockYard {
                     r.v.y = std::max(-70.f, r.v.y - w.physics.gravity * dt);
                 }
             }
+            int mount = r.blade >= 0 ? r.blade : r.hull >= 0 ? r.hull : r.axle;
+            // The pilot defines forward in flight. Cars and boats use the
+            // driving axle or hull, even if the seat faces a different way.
+            int heading = r.blade >= 0 && r.controller >= 0 ? r.controller : mount;
             for (int i : r.ids) {
                 auto& p = parts[i];
-                int mount = r.blade >= 0 ? r.blade : r.hull >= 0 ? r.hull : r.axle;
+                p.frameYaw = heading >= 0 ? parts[heading].yaw : p.yaw;
                 p.pitch = mount >= 0 ? parts[mount].pitch : 0;
                 p.bank = mount >= 0 ? parts[mount].bank : 0;
                 p.pivot = mount >= 0 ? r.pivot - p.p : V{};
@@ -1352,7 +1381,8 @@ struct BlockYard {
                             if (r.v[k] * side > 0) r.v[k] *= -.18f;
                         }
                     }
-                    if (driver < 0 && !stun && r.v.len() > 5.5f) {
+                    if (driver < 0 && !stun && r.v.len() > 5.5f &&
+                        !(live(standingSeat) && group.same(standingSeat, i))) {
                         auto& h = w.player;
                         V v = b.q().inverse() * (h.feet - b.center()), e = b.half();
                         if (v.y < e.y && v.y + h.height > -e.y &&
@@ -1624,6 +1654,7 @@ struct BlockYard {
         bool wide = w.state.integer("axles") > 1 || w.state.integer("hulls") > 1;
         c.eye = target - c.forward * (flight        ? (w.state.integer("rotorPairs") > 1 ? 21.f : 17.f)
                                       : driver >= 0 ? (wide ? 18.5f : 14.f)
+                                      : onSeat(w.player) ? 11.5f
                                       : grip >= 0 && !building ? 7.4f
                                                                : 6.8f);
         c.eye.y = std::max(c.eye.y, road(c.eye) + .6f);
@@ -1767,11 +1798,21 @@ struct BlockYard {
         return v.y < e.y - .03f && v.y + h.height > -e.y &&
                flat(v - clamp(v, -e, e)).sq() <= h.radius * h.radius;
     }
+    bool onSeat(const Character& h) const {
+        if (!live(standingSeat) || driver >= 0 || carrying(standingSeat)) return false;
+        const auto& b = parts[standingSeat];
+        V d = b.q().inverse() * (h.feet - b.p);
+        return b.type == Control && fabsf(d.y - b.spec().h) < .03f &&
+               fabsf(d.x) <= b.half().x && fabsf(d.z) <= b.half().z;
+    }
     void seat(World& w, int i, bool enter) {
         if (enter) {
             require(driver < 0 && grip < 0 && live(i) && parts[i].type == Control, "제어석을 선택하세요");
             require((w.player.feet - parts[i].p).len() < 9 && !carrying(i), "제어석에 가까이 이동하세요");
             driver = i;
+            standingSeat = -1;
+            parts[i].hoverHeight = -1;
+            useFrames = 0;
             pinned = false;
             meterId = parts[i].id;
             knock = {};
@@ -1787,7 +1828,30 @@ struct BlockYard {
             require(live(driver), "탑승 중이 아닙니다");
             auto& b = parts[driver];
             auto test = w.player;
-            require(b.p.y - road(b.p) < 5.f, "착륙한 뒤 하차하세요");
+            auto g = groups();
+            float clearance = 1e6f;
+            bool helicopter = false;
+            for (int j = 0; j < size(); ++j)
+                if (live(j) && g.same(driver, j)) {
+                    const auto& p = parts[j];
+                    helicopter |= p.type == Skids || p.type == Rotor || p.type == Propeller;
+                    clearance = std::min(clearance, p.p.y - road(p.p));
+                }
+            if (helicopter && clearance > .05f) {
+                test.feet = b.p + up * (b.spec().h + .001f);
+                for (int j = 0; j < size(); ++j)
+                    if (j != driver && live(j))
+                        require(!playerInside(parts[j], test), "조종대 위에 서 있을 공간이 부족합니다");
+                standingSeat = driver;
+                if (b.on) b.hoverHeight = b.p.y;
+                w.player.feet = test.feet;
+                w.player.velocity = knock = {};
+                w.player.grounded = true;
+                driver = -1;
+                useFrames = 0;
+                note(w, b.on ? "조종대 위 하차 · 시동 유지 · E 재탑승" : "조종대 위 하차 · 시동 OFF");
+                return;
+            }
             bool found = false;
             for (int sign : {-1, 1})
                 for (int k = 4; k <= 9 && !found; k++) {
@@ -1802,6 +1866,8 @@ struct BlockYard {
             w.player.feet = test.feet;
             w.player.velocity = {};
             driver = -1;
+            useFrames = 0;
+            note(w, b.on ? "하차 · 시동 유지" : "하차 · 시동 OFF");
         }
     }
     void attach(int targetId, int stud, int socket, int quarter, bool bottom) {
@@ -1918,7 +1984,7 @@ struct BlockYard {
         bool aircraft = c.aircraft();
         int axles = 0, contacts = 0, hulls = 0, installedMotors = 0, installedRotors = 0;
         float support = 0;
-        float altitude = driver >= 0 ? parts[driver].p.y : 0;
+        float altitude = live(seatId) ? parts[seatId].p.y : 0;
         for (int i = 0; live(seatId) && i < size(); i++) {
             if (!live(i) || !g.same(i, seatId)) continue;
             const auto& p = parts[i];
@@ -1934,13 +2000,13 @@ struct BlockYard {
             if (p.type == Boat && hull < 0) hull = i;
             if (p.type == Skids || p.type == Rotor) aircraft = true;
             if (p.type == Propeller && blade < 0) blade = i;
-            if (driver >= 0) altitude = std::min(altitude, p.p.y);
+            altitude = std::min(altitude, p.p.y);
         }
         s["boat"] = live(hull);
         s["afloat"] = live(hull) && afloat(parts[hull].p) && parts[hull].p.y <= water.y;
         s["aircraft"] = aircraft;
         s["altitude"] = altitude;
-        s["climb"] = driver >= 0 ? parts[driver].v.y : 0;
+        s["climb"] = live(seatId) ? parts[seatId].v.y : 0;
         s["rpm"] = aircraft && live(blade) ? parts[blade].rpm * 267.f : 0;
         s["groundedWheels"] = contacts;
         s["axles"] = axles;
@@ -2002,6 +2068,9 @@ struct BlockYard {
         s["links"] = bonds.size();
         s["cables"] = wires.size();
         s["driver"] = name(driver);
+        s["standingSeat"] = onSeat(w.player) ? name(standingSeat) : "";
+        s["hoverActive"] = live(seatId) && parts[seatId].on && parts[seatId].hoverHeight >= 0;
+        s["hoverHeight"] = live(seatId) ? parts[seatId].hoverHeight : -1;
         s["canEnter"] = live(control) && (parts[control].p - w.player.feet).len() < 9.f;
         s["control"] = name(control);
         s["running"] = live(seatId) && parts[seatId].on;
@@ -2262,6 +2331,8 @@ struct BlockYard {
             if (has("Exit") || (useFrames && in.eHeld && ++useFrames >= 32)) {
                 useFrames = 0;
                 seat(w, -1, false);
+                releaseMove = live(standingSeat) && (fabsf(in.forward) + fabsf(in.side) > .01f);
+                releaseJump = live(standingSeat) && in.jump;
                 return;
             }
             if (useFrames && !in.eHeld) {
@@ -2440,6 +2511,10 @@ struct BlockYard {
             return;
         }
         if (use) {
+            if (onSeat(w.player)) {
+                seat(w, standingSeat, true);
+                return;
+            }
             int control = index(w.state.str("control"));
             if (live(aim) && parts[aim].type == Generator) {
                 int tank = -1;
@@ -2517,7 +2592,19 @@ struct BlockYard {
         strain(w);
         power(dt, in.forward);
         auto linkCount = bonds.size();
+        // Track the contact in seat-local space so the worker rides residual
+        // movement without being struck by the aircraft or slipping off it.
+        if (!onSeat(w.player)) standingSeat = -1;
+        V seatLocal;
+        if (live(standingSeat)) {
+            auto& seat = parts[standingSeat];
+            seatLocal = seat.q().inverse() * (w.player.feet - seat.p);
+        }
         integrate(w, in);
+        if (live(standingSeat)) {
+            auto& seat = parts[standingSeat];
+            w.player.feet = seat.p + seat.q() * seatLocal;
+        }
         // Recompute drive interlocks in the same tick as a crash or stretched cable.
         auto oldSupply = groups();
         auto wireCount = wires.size();
@@ -2542,6 +2629,9 @@ struct BlockYard {
                     bodies.push_back(b);
                 }
             V desired = Q::axis(up, w.yaw * rad) * V{in.side, 0, -in.forward};
+            releaseMove &= live(standingSeat) && desired.sq() > .0001f;
+            releaseJump &= live(standingSeat) && in.jump;
+            if (releaseMove) desired = {};
             if (desired.sq() > 1) desired = desired.unit();
             desired *= afloat(h.feet) && h.feet.y < water.y ? 3.f : in.sprint ? 9.f : 5.6f;
             if (live(pushing)) {
@@ -2551,7 +2641,8 @@ struct BlockYard {
                 if (desired.len() > 4) desired = desired.unit() * 4;
             }
             V beforeMove = h.feet;
-            w.physics.move(h, desired + knock, in.jump, 9.f, dt);
+            w.physics.move(h, desired + knock, in.jump && !releaseJump, 9.f, dt);
+            if (!onSeat(h) || !h.grounded) standingSeat = -1;
             float surface = afloat(h.feet) ? std::max(0.f, water.y - .38f) : road(h.feet);
             if (surface > 0 && h.feet.y <= surface + .04f && h.velocity.y <= 0) {
                 h.feet.y = surface;
@@ -2605,6 +2696,8 @@ struct BlockYard {
                                {"steering", b.steering},
                                {"pitch", b.pitch},
                                {"bank", b.bank},
+                               {"frameYaw", b.frameYaw},
+                               {"hoverHeight", b.hoverHeight},
                                {"pivot", b.pivot.json()},
                                {"travel", A{b.travel[0], b.travel[1], b.travel[2], b.travel[3]}},
                                {"contacts", b.contacts},
@@ -2660,6 +2753,7 @@ struct BlockYard {
                  {"dismantle", dismantle},
                  {"pushing", name(pushing)},
                  {"useFrames", useFrames},
+                 {"standingSeat", name(standingSeat)},
                  {"parts", objects},
                  {"heldPose", poses},
                  {"placementPreview", guide},
@@ -2744,12 +2838,24 @@ struct BlockYard {
             cable(get(obj.str("a")), get(obj.str("b")));
         grip = index(s.str("grip"));
         driver = index(s.str("driver"));
+        standingSeat = index(s.str("standingSeat"));
         source = index(s.str("source"));
         for (auto& obj : s.at("held").items())
             held.push_back(get(obj.text()));
         require((grip < 0 && held.empty()) || (grip >= 0 && carrying(grip) && driver < 0),
                 "Invalid held assembly");
         require(driver < 0 || parts[driver].type == Control, "Invalid driver");
+        if (resume && live(driver) && !s.at("parts")[0].has("frameYaw")) {
+            auto chassis = groups();
+            int heading = driver;
+            for (int i = 0; i < size(); ++i)
+                if (chassis.same(driver, i) && (parts[i].type == Wheels || parts[i].type == Boat)) {
+                    heading = i;
+                    break;
+                }
+            for (int i = 0; i < size(); ++i)
+                if (chassis.same(driver, i)) parts[i].frameYaw = parts[heading].yaw;
+        }
         // Older builds had no sockets above an engine. Recover resting, aligned
         // stacks once, never reattach an intentionally separated motor on future loads.
         if (resume && !s.yes("motorStackContacts")) {

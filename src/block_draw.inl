@@ -119,14 +119,12 @@ template <class Emit> void drawBlocks(Scene& scene, const World& w, Emit emit) {
     auto place = [&](int i) {
         for (size_t j = 0; j < y.held.size() && j < y.ghost.size(); j++)
             if (y.held[j] == i) return M::pose(y.ghost[j], Q::axis(up, y.angles[j] * rad));
-        auto& b = y.parts[i];
-        auto tilt = b.q() * Q::euler({b.pitch, 0, b.bank}) * b.q().inverse();
-        return M::pose(b.p + b.pivot - tilt * b.pivot, tilt * b.q());
+        return y.parts[i].visualPose();
     };
     auto jack = [&](int i) {
-        auto& b = y.parts[i];
-        return place(i) * V{b.type == B::Wheels ? -1.67f : 0, b.spec().h - .15f, b.spec().d * .5f + .14f};
+        return place(i) * y.parts[i].localJack();
     };
+    auto assemblies = y.groups();
     for (int i = 0; i < y.size(); i++)
         if (y.live(i)) {
             auto& b = y.parts[i];
@@ -252,6 +250,22 @@ template <class Emit> void drawBlocks(Scene& scene, const World& w, Emit emit) {
             } else if (b.type == B::Propeller) {
                 box(Steel, {0, .102f, 0}, {1.98f, .204f, 1.98f});
                 cyl(Ink, {0, .27f, 0}, 1.32f, .28f);
+                // Keep the mounting plate fixed. The rotor mast clears the
+                // highest control deck within this rotor's sweep.
+                auto plate = frame;
+                float mast = 0;
+                for (int k = 0; k < y.size(); ++k) {
+                    const auto& seat = y.parts[k];
+                    if (!y.live(k) || seat.type != B::Control || !assemblies.same(i, k)) continue;
+                    if (B::flat(seat.p - b.p).sq() < 6.4f * 6.4f && seat.p.y <= b.p.y)
+                        mast = std::max(mast, seat.p.y + seat.spec().h + 2.82f - b.p.y);
+                }
+                if (mast > .01f) {
+                    cyl(Alloy, {0, .36f + mast * .5f, 0}, .47f, mast + .08f);
+                    cyl(Ink, {0, .34f + mast * .27f, 0}, .68f, mast * .54f);
+                    cyl(Sun, {0, .34f + mast * .54f, 0}, .71f, .1f);
+                    frame = plate * M::pose(up * mast);
+                }
                 cyl(m, {0, .52f, 0}, .95f, .38f);
                 cyl(Ivory, {0, .73f, 0}, .43f, .136f);
                 auto root = frame;
@@ -263,7 +277,7 @@ template <class Emit> void drawBlocks(Scene& scene, const World& w, Emit emit) {
                     box(Sun, {4.91f, .47f, .05f}, {.43f, .13f, .54f}, {8, 0, 0});
                     cyl(Alloy, {.76f, .626f, 0}, .18f, .12f);
                 }
-                frame = root;
+                frame = plate;
             } else if (b.type == B::Control) {
                 box(m, {0, .2f, 0}, {1.96f, .36f, 1.96f});
                 box(Rubber, {0, .45f, .16f}, {1.41f, .27f, 1.16f});
@@ -277,6 +291,14 @@ template <class Emit> void drawBlocks(Scene& scene, const World& w, Emit emit) {
                 box(b.on ? Glow : Amber, {0, 1.18f, -.62f}, {.67f, .15f, .068f});
                 hoop(Ink, {0, 1.12f, -.52f}, .72f, {65, 0, 0});
                 box(Alloy, {0, 1.12f, -.52f}, {.7f, .075f, .085f});
+                if (i == y.standingSeat && y.onSeat(w.player)) {
+                    // Fold-out step matches the top of the seat collision box.
+                    box(Steel, {0, h - .07f, 0}, {1.97f, .14f, 1.97f});
+                    for (float sign : {-1.f, 1.f}) {
+                        box(Sun, {sign * .9f, h + .004f, 0}, {.09f, .008f, 1.92f});
+                        box(Ink, {sign * .84f, 1.28f, .02f}, {.12f, .56f, 1.24f});
+                    }
+                }
             } else if (b.type == B::Solar) {
                 box(Ink, {0, .18f, 0}, {3.85f, .29f, 1.84f});
                 for (float k : {-1.f, 1.f})
@@ -341,13 +363,11 @@ template <class Emit> void drawBlocks(Scene& scene, const World& w, Emit emit) {
                 }
             }
             if (b.port()) {
-                frame = {};
-                auto p = jack(i);
-                cyl(Ink, p, .36f, .2f, {90, b.yaw, 0});
+                auto p = b.localJack();
+                cyl(Ink, p, .36f, .2f, {90, 0, 0});
                 bool hovered = (y.wiring || y.source >= 0) && y.aim == i;
                 prim(2, hovered ? Bright : b.on || y.source == i ? Glow : Amber, p,
                      one * (hovered ? .39f : .275f));
-                frame = place(i);
             }
             for (int x = 0; x < s.w; x++)
                 for (int z = 0; z < s.d; z++) {
@@ -467,6 +487,11 @@ template <class Emit> void drawBlocks(Scene& scene, const World& w, Emit emit) {
     float lean = pushing ? -22.f : seated ? 0.f : carrying ? -3.f : -gait * 12.f - 6 * strike;
     auto root = M::pose(w.player.feet, Q::axis(up, w.yaw * rad));
     if (seated) root = place(y.driver) * M::pose({0, .46f, 0}, {});
+    else if (y.onSeat(w.player)) {
+        const auto& seat = y.parts[y.standingSeat];
+        root = place(y.standingSeat) * M::pose(seat.q().inverse() * (w.player.feet - seat.p),
+                                                Q::axis(up, (w.yaw - seat.yaw) * rad));
+    }
     frame = root;
     auto link = [&](int m, V a, V b, float width, float depth) {
         V u = (b - a).unit(), axis = cross(up, u);

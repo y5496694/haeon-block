@@ -676,6 +676,97 @@ int main(int argc, char** argv) try {
         require(hill.state.num("drainRate") > a.num("drainRate") &&
                     hill.state.num("topSpeed") < a.num("topSpeed") && piece(hill, "hillL").p.y > 3,
                 "Climbing power demand");
+        // Two panels face opposite ways across the skids. Rendered sockets
+        // and cable endpoints must remain fixed relative to the pilot's frame.
+        World solar(data, root);
+        for (int side : {-1, 1}) {
+            string id = side < 0 ? "panelL" : "panelR";
+            auto panel = operation("spawn", id);
+            panel["kind"] = "solar";
+            panel["at"] = A{-21 + side * 2, 1.15f, 7};
+            panel["yaw"] = -90 * side;
+            solar.action(panel);
+            solar.action(operation("wire", id, "liftCell"));
+        }
+        start(solar, "pilot", {-16, 0, 6});
+        Input rise;
+        rise.jump = true;
+        run(solar, 160, rise);
+        require(piece(solar, "airframe").p.y > 4, "Solar aircraft must take off");
+        auto rigidPanels = [](World& w) {
+            M base = piece(w, "airframe").visualPose();
+            for (float side : {-1.f, 1.f}) {
+                string id = side < 0 ? "panelL" : "panelR";
+                auto& panel = piece(w, id);
+                M expected = base * M::pose({side * 2, 1.15f, 0}, Q::axis(up, -side * 90.f * rad));
+                M actual = panel.visualPose();
+                require((actual.p - expected.p).len() < .001f && (actual.x - expected.x).len() < .001f &&
+                            (actual.y - expected.y).len() < .001f &&
+                            (w.yard->jack(w.yard->get(id)) - expected * panel.localJack()).len() < .001f,
+                        "Helicopter attachment and cable transform drift");
+            }
+        };
+        for (int i = 0; i < 300; ++i) {
+            solar.tick(Input{i < 150 ? 1.f : -1.f, .65f});
+            rigidPanels(solar);
+            if (i == 120) {
+                require(fabsf(piece(solar, "airframe").bank) > 5, "Aircraft should bank");
+                World restored(data, root, solar.snapshot());
+                rigidPanels(restored);
+            }
+        }
+        auto dismount = [](World& w, bool flying) {
+            Input hold;
+            hold.use = hold.eHeld = true;
+            hold.jump = flying;
+            hold.forward = flying ? .45f : 0.f;
+            w.tick(hold);
+            hold.use = false;
+            run(w, 38, hold);
+            require(w.yard->driver < 0, "Long E must leave the seat");
+        };
+        for (bool boat : {false, true}) {
+            World idle(data, root);
+            string id = boat ? "captain" : "helm", battery = boat ? "marineCell" : "pack";
+            start(idle, id, boat ? V{-11, 0, 16} : V{-6, 0, 5});
+            dismount(idle, false);
+            auto charge = piece(idle, battery).charge;
+            run(idle, 60);
+            require(piece(idle, id).on && piece(idle, battery).charge < charge &&
+                        idle.yard->standingSeat < 0, "Idle engine and battery after exiting");
+            idle.action(operation("enter", id));
+            idle.tick(Input{0, 0, false, false, true});
+            dismount(idle, false);
+            require(!piece(idle, id).on, "Exiting must preserve an explicit ignition off");
+        }
+        World hover(data, root);
+        start(hover, "pilot", {-16, 0, 6});
+        run(hover, 140, rise);
+        dismount(hover, true);
+        require(hover.yard->onSeat(hover.player) && hover.state.yes("hoverActive"), "Exit onto control");
+        auto targetY = piece(hover, "pilot").hoverHeight;
+        World airborne(data, root, hover.snapshot());
+        for (int j = 0; j < 300; ++j) {
+            airborne.tick({});
+            require(airborne.yard->onSeat(airborne.player) && airborne.player.grounded &&
+                        piece(airborne, "blades").on && piece(airborne, "pilot").on,
+                    "Standing on hovering seat after restore");
+        }
+        require(fabsf(piece(airborne, "pilot").p.y - targetY) < .04f &&
+                    piece(airborne, "liftCell").charge < piece(hover, "liftCell").charge,
+                "Unpiloted altitude control and battery");
+        airborne.tick(Input{0, 0, false, false, true});
+        require(airborne.yard->driver == airborne.yard->get("pilot") && piece(airborne, "pilot").on &&
+                    !airborne.state.yes("hoverActive"), "Reboard without toggling ignition");
+        hover.yard->parts[hover.yard->get("liftCell")].charge = .002;
+        const float upward = piece(hover, "pilot").v.y;
+        run(hover, 1);
+        require(!piece(hover, "pilot").on && !hover.state.yes("hoverActive") &&
+                    !piece(hover, "blades").on && piece(hover, "pilot").v.y < upward,
+                "Power loss must immediately end hover and start decelerating");
+        // Exiting during a climb leaves upward momentum, even with no lift.
+        run(hover, 40);
+        require(piece(hover, "pilot").v.y < 0, "Unpowered craft must fall after coasting up");
         auto flight = [&](bool twin, bool loaded) {
             World w(data, root);
             if (!twin) w.action(operation("unwire", "cargoCell", "rotorR"));

@@ -252,6 +252,30 @@ class Engine(unittest.TestCase):
             for field in ("at", "yaw"):
                 self.assertEqual(item[field], parts[item["id"]][field])
         self.assertEqual(check["snapshot"]["state"]["carried"], 0)
+        flight = replay("solar-flight")
+        turns = [flight["results"][-1]["snapshot"], flight["snapshot"]]
+        for turn in turns:
+            self.assertEqual(turn["state"]["broken"], 0)
+            self.assertGreater(turn["state"]["altitude"], 4)
+            parts = {p["id"]: p for p in turn["blocks"]["parts"]}
+            base = parts["airframe"]
+            self.assertGreater(abs(base["bank"]), 5)
+            self.assertGreater(abs(base["yaw"]), 40)
+            for name, angle in (("panelL", 90), ("panelR", -90)):
+                p = parts[name]
+                self.assertAlmostEqual(p["frameYaw"], base["yaw"], places=3)
+                self.assertAlmostEqual(math.remainder(p["yaw"] - base["yaw"] - angle, 360), 0, delta=.002)
+                self.assertEqual((p["bank"], p["pitch"]), (base["bank"], base["pitch"]))
+        hover = replay("hover")
+        initial, later = (r["snapshot"]["state"] for r in hover["results"])
+        for state in (initial, later):
+            self.assertEqual((state["driver"], state["standingSeat"]), ("", "pilot"))
+            self.assertTrue(state["running"] and state["hoverActive"])
+            self.assertGreater(state["altitude"], 5)
+        self.assertLess(later["charge"], initial["charge"])
+        back = hover["snapshot"]["state"]
+        self.assertEqual((back["driver"], back["standingSeat"]), ("pilot", ""))
+        self.assertTrue(back["running"] and not back["hoverActive"])
 
     def test_block_tools(self):
         self.template("blockyard")

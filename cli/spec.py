@@ -54,7 +54,7 @@ OPS = {
     "trial": "inputs:controls",
     "rival": "samples:ghostpath",
     **ACTIONS,
-    "step": "buttons?:buttonList frames?:ticks move?:v2 look?:v2 jump?:bool use?:bool sprint?:bool push?:bool holdG?:bool",
+    "step": "buttons?:buttonList frames?:ticks move?:v2 look?:v2 jump?:bool use?:bool sprint?:bool push?:bool holdG?:bool holdE?:bool",
     "audit": "",
     "pose": "id:id",
     "wind": "id:id enabled?:bool wind?:v3 gust?:v3 advance?:ticks",

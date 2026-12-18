@@ -8,6 +8,10 @@ description: 해온 블럭에서 부품과 전선망을 조립하고 충돌·하
 이 스킬 디렉터리에서 세 단계 위가 키트 루트다. Python 3.11 이상이 필요하다. 모든 명령은 여기서 `.\haeon.cmd`로 실행한다. 프로젝트를 먼저 복제해 예제 원본을 보존한다.
 
 
+- `hover.json`에서 `{"op":"step","use":true,"holdE":true,"frames":40}`은 시동을 유지한 채 하차한다. 공중에서는 `driver`가 비고 `standingSeat`가 조종대 ID가 된다. `hoverActive`, `hoverHeight`, 배터리 잔량을 확인하고 `use: true`로 재탑승한다. CLI의 `block exit`도 같은 하차 규칙을 쓴다.
+
+- `solar-flight.json`은 좌우에 90도로 장착한 태양광 패널과 동체를 함께 선회시킨다. 각 부품의 장착 각도 차이는 유지하고 `frameYaw`, `pitch`, `bank`는 같아야 한다.
+
 - 운반 중에는 `blocks.heldPose`와 `blocks.placementPreview`를 구분한다. 후자의 모든 부품에 대해 LMB 후 좌표와 각도를 대조한다. `state.placementValid`로 가능 여부를 확인한다. 재현은 `carry-guide.json`을 사용한다.
 - `motor-stack.json`과 `tandem.json`으로 구동 모터 4개, 차대 접속 수, 전력 소모와 손상 수를 점검한다. 같은 열의 결합된 구동 엔진은 전력선을 공유한다.
 - `web .\Yard --quality medium --out .\WebBuild`으로 웹 빌드를 만든다. 로컬 점검은 `python -m http.server 8080 --bind 127.0.0.1 --directory WebBuild`으로 실행한다. C++ 변경 후에는 Emscripten 환경에서 `rebuild-web`을 먼저 실행한다.

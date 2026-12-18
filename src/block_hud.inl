@@ -345,6 +345,7 @@ if (w.yard) {
         bool hammer = y.item() == B::Hammer && !wire && !y.dismantle;
         string hint = y.wiring ? "전선 모드     좌클릭 / E  양쪽 단자 연결     우클릭  조준한 전선 제거     V  종료"
                       : wire ? "좌클릭 / E  다음 단자 연결     우클릭  선택 취소"
+                      : !s.str("standingSeat").empty() ? (s.yes("hoverActive") ? "고도 유지 중    ·    E  조종대 재탑승" : "조종대 위    ·    E  재탑승")
                       : y.dismantle ? "분해 도구     좌클릭  한 개 분리     우클릭  종료"
                       : y.pushing >= 0 ? "차량 밀기     W S  전후진     A D  방향 전환     Ctrl 놓기  종료"
                       : s.yes("canPush") ? "시동 꺼짐    ·    Ctrl + WASD  뒤에서 밀기"

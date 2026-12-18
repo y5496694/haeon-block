@@ -56,6 +56,7 @@ export function blockOverlay($,touch,keys,pressed,grab) {
         const active=s.driver?{KeyE:"시동",Space:s.aircraft?"상승":"제동",ShiftLeft:s.aircraft?"하강":"",KeyN:s.batteryPages>1?"배터리":""}
             :s.carried?{KeyZ:"회전",KeyF:"놓기",KeyB:"밑면",KeyG:"투척",KeyE:"급유",KeyC:"색상",Digit1:s.building?"":"편집",Space:"점프",RMB:"취소",LMB:"배치"}
             :{MMB:"부품",Digit1:"망치",Digit2:"배트",KeyV:"전선",KeyX:"분리",KeyG:"들기",KeyC:"색상",KeyB:"밑면",KeyZ:"회전",KeyM:"이동",KeyE:"사용",Space:"점프",ControlLeft:s.canPush||s.pushing?"밀기":"",RMB:s.tool==="wire"?"제거":"수리",LMB:s.tool==="bat"?"타격":s.tool==="wire"?"연결":s.dismantle?"분해":"배치"};
+        if(s.standingSeat&&!s.carried&&s.tool!=="wire")active.KeyE="재탑승";
         for(const [code,el] of Object.entries(map)){
             el.hidden=!active[code];if(!el.hidden&&el.textContent!==active[code])el.textContent=active[code];
         }
@@ -97,7 +98,7 @@ export function blockOverlay($,touch,keys,pressed,grab) {
         const cells=s.batteryCount>1?s.batteries.slice((s.batteryPage-1)*4,s.batteryPage*4).map(p=>p.id+"  "+p.charge.toFixed(1)+"%"):[];
         put("power",[energy,...cells,s.generationCapacity?"생산 "+s.chargeRate.toFixed(2)+" / "+s.generationCapacity.toFixed(2):""].filter(Boolean).join("\n"));
         const action=seat?s.aircraft?"헬기":s.hulls?"모터보트":"차량":wire?"전선":held?s.held+" × "+s.carried+"   ·   "+(s.aimThrow?"투척 "+Math.round(s.throwPower*100)+"%   "+s.throwDistance.toFixed(1)+" m":fit):s.dismantle?"분해 도구":s.tool==="bat"?"야구 배트":"망치   /   "+s.part+"   ·   "+fit;
-        put("action",action);
+        put("action",s.standingSeat&&!held&&!wire?(s.hoverActive?"고도 유지":"조종대 위")+"  ·  "+(touch?"재탑승":"E 재탑승"):action);
         $("action").style.borderColor=colors[s.paint]||colors[1];
         put("binding",seat?"E 시동   ·   E 길게 하차   ·   "+(s.aircraft?"Space 상승   Shift 하강":"Space 제동"):wire?"좌클릭 / E 연결    우클릭 제거    V 종료":held?"좌클릭 배치    휠 회전    B 밑면    G 길게 투척    F 내려놓기":s.canPush?"Ctrl 밀기   ·   A / D 조향":s.dismantle?"좌클릭 분해   ·   우클릭 취소":s.tool==="bat"?"좌클릭 타격    1 망치":"좌클릭 배치    우클릭 수리    휠 클릭 부품    G 들기    V 전선    E 사용");
     }
