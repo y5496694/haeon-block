@@ -1,0 +1,10 @@
+[
+  {"op":"warp","at":[4.4,0,3],"look":[-26,0]},
+  {"op":"block","cmd":"monitor","id":"cell","on":true},
+  {"op":"block","cmd":"fuel","id":"genset","to":"can"},
+  {"op":"block","cmd":"spawn","id":"solar2","kind":"solar","at":[8,0,-5]},
+  {"op":"block","cmd":"spawn","id":"gen2","kind":"generator","at":[12,0,0],"fuel":30},
+  {"op":"block","cmd":"wire","id":"solar2","to":"panel"},
+  {"op":"block","cmd":"wire","id":"gen2","to":"genset"},
+  {"op":"step","frames":120}
+]

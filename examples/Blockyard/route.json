@@ -1,0 +1,9 @@
+[
+  {"op":"block","cmd":"enter","id":"helm"},
+  {"op":"block","cmd":"switch","id":"helm","on":true},
+  {"op":"step","frames":42,"move":[0.36,1]},
+  {"op":"state"},
+  {"op":"block","cmd":"switch","id":"helm","on":false},
+  {"op":"step","frames":38,"jump":true},
+  {"op":"block","cmd":"exit"}
+]

@@ -1,0 +1,6 @@
+[
+  {"op":"block","cmd":"spawn","id":"hung","kind":"pin","at":[-18,0,-8]},
+  {"op":"block","cmd":"grab","id":"hung"},
+  {"op":"block","cmd":"attach","id":"span","stud":0,"socket":2,"below":true},
+  {"op":"step","frames":18}
+]

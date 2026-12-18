@@ -1,0 +1,15 @@
+[
+  {"op":"block","cmd":"grab","id":"spareSeat"},
+  {"op":"block","cmd":"attach","id":"kit","stud":5,"socket":0},
+  {"op":"block","cmd":"grab","id":"spareMotor"},
+  {"op":"block","cmd":"attach","id":"kit","stud":12,"socket":0},
+  {"op":"block","cmd":"grab","id":"spareCell"},
+  {"op":"block","cmd":"attach","id":"kit","stud":14,"socket":0},
+  {"op":"block","cmd":"wire","id":"spareSeat","to":"spareCell"},
+  {"op":"block","cmd":"wire","id":"spareCell","to":"spareMotor"},
+  {"op":"block","cmd":"wire","id":"spareMotor","to":"kit"},
+  {"op":"warp","at":[25,0,6]},
+  {"op":"block","cmd":"enter","id":"spareSeat"},
+  {"op":"block","cmd":"switch","id":"spareSeat","on":true},
+  {"op":"step","frames":75,"move":[0,1],"look":[-16,23]}
+]

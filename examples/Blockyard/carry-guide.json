@@ -1,0 +1,9 @@
+[
+  {"op":"warp","at":[-32,0,10],"look":[-24,0]},
+  {"op":"step","frames":2,"buttons":["LMB"]},
+  {"op":"step","frames":2,"buttons":["LMB"]},
+  {"op":"step","frames":2,"buttons":["G"]},
+  {"op":"step","look":[-23,-30],"frames":2,"buttons":["WheelUp"]},
+  {"op":"state"},
+  {"op":"step","buttons":["LMB"],"frames":1}
+]

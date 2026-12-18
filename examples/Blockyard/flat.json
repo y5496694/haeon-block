@@ -1,0 +1,6 @@
+[
+  {"op":"warp","at":[109.5,0,72],"look":[-13,0]},
+  {"op":"block","cmd":"enter","id":"flatSeat"},
+  {"op":"block","cmd":"switch","id":"flatSeat","on":true},
+  {"op":"step","frames":120,"move":[0,1]}
+]

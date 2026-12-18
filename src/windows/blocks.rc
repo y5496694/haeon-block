@@ -1,0 +1,33 @@
+#pragma code_page(65001)
+#include <winres.h>
+#include "blocks_resource.h"
+
+LANGUAGE LANG_NEUTRAL, SUBLANG_NEUTRAL
+IDI_HAEON_BLOCKS ICON "blocks.ico"
+
+1 VERSIONINFO
+ FILEVERSION 0,13,2,0
+ PRODUCTVERSION 0,13,2,0
+ FILEFLAGSMASK VS_FFI_FILEFLAGSMASK
+ FILEFLAGS 0
+ FILEOS VOS_NT_WINDOWS32
+ FILETYPE VFT_APP
+ FILESUBTYPE 0
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "041204B0"
+        BEGIN
+            VALUE "FileDescription", "해온 블럭\0"
+            VALUE "FileVersion", "0.13.2\0"
+            VALUE "InternalName", "HaeonBlocks\0"
+            VALUE "OriginalFilename", "해온 블럭.exe\0"
+            VALUE "ProductName", "해온 블럭\0"
+            VALUE "ProductVersion", "0.13.2\0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0412, 1200
+    END
+END

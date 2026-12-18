@@ -1,0 +1,67 @@
+.yard{font-family:"Malgun Gothic",system-ui,sans-serif;background:#14293a}
+.yard #intro{background:linear-gradient(90deg,#0a2134ed,#102b4078 40%,transparent 85%),linear-gradient(transparent 73%,#0a21349e)}
+.yard #intro header{letter-spacing:.22em}
+.yard #label{color:#ffca48;letter-spacing:.28em}
+.yard h1{font:1000 clamp(48px, min(11vw,16vh),145px)/1.18 "Malgun Gothic",sans-serif;letter-spacing:-.09em;margin:.12em 0 .22em;text-shadow:0 .045em #183048}
+.yard h2{letter-spacing:-.045em;line-height:1.65;font-size:clamp(14px,1.6vw,21px);word-break:keep-all}
+.yard #play{background:#ffc137;color:#0e2639;font-weight:900;border-radius:6px;border-bottom:5px solid #d27823;min-width:206px;font-size:17px}
+.yard #play:hover{background:#ffdb70}
+.yard #play:after{content:"▶";font-size:14px}
+.yard #task,.yard #toast,.yard #hint{display:none}
+.yard #hud{text-shadow:none;background:none;font-size:14px}
+.yard #pause,#instrument,#power,#dock,#parts,.yard #menu{background:#0e2539ef;color:#fff;border:1px solid #aacbd54d;border-radius:8px}
+.yard #pause{top:max(16px,env(safe-area-inset-top));right:max(16px,env(safe-area-inset-right));width:40px;height:40px}
+#instrument,#power{position:absolute;top:max(16px,env(safe-area-inset-top));line-height:1.55;padding:9px 14px;border-left:4px solid #59e2c9}
+#instrument{left:max(16px,env(safe-area-inset-left))}
+#readout{color:#cce2f1;font-size:.88em}
+#power{right:65px;white-space:pre-line;text-align:right;border-left-color:#ffc637;font-variant-numeric:tabular-nums}
+#power:empty{display:none}
+#status,#dock{position:absolute;left:50%;transform:translateX(-50%);font-weight:800;text-align:center}
+#status{top:4%;white-space:pre-line;width:46%;font-size:1.2em;line-height:1.65;text-shadow:-1px -1px 0 #092039,1px -1px 0 #092039,-1px 1px 0 #092039,1px 1px 0 #092039,0 1px 4px #092039}
+#danger{color:#ff856f}
+#notice{color:#ffe393;font-size:.92em}
+.yard #aim{width:18px;height:18px;background:transparent;border:2px solid currentColor;box-shadow:0 0 3px #183048,inset 0 0 3px #183048}
+.yard #aim:after{content:"";position:absolute;left:5px;top:5px;width:4px;height:4px;background:currentColor;border-radius:50%}
+#dock{bottom:max(22px,env(safe-area-inset-bottom));padding:10px 20px;white-space:pre;max-width:97vw}
+#action{display:inline-block;border-left:8px solid #ffc637;padding-left:10px;font-size:1.12em}
+#binding{color:#cee1ee;font-weight:500;font-size:.94em;margin-top:7px}
+#parts{position:absolute;inset:50% auto auto 50%;transform:translate(-50%,-50%);width:min(92vw,850px);max-height:94vh;overflow:auto;padding:18px;pointer-events:auto;touch-action:pan-y;box-shadow:0 14px 70px #0a27396b}
+#parts>div:first-child{display:flex;align-items:center;justify-content:space-between;font-size:1.3em;padding-bottom:14px}
+#parts button{padding:.7em .3em;text-shadow:none;line-height:1.45em;font-size:1em;border:1px solid #79919f;border-radius:5px;background:#203c54;color:#fff;touch-action:pan-y}
+#parts #dismiss{font-size:13px;padding:.4em .9em}
+#recipes{display:grid;gap:6px;grid-template-columns:repeat(5,1fr)}
+#recipes button:hover,#recipes button:active,#parts #dismiss:hover{background:#365875;border-color:#ffce52}
+#recipes span,#recipes small{display:block;color:#b9dbe9;font-size:.8em}
+#recipes small{color:#ffce52;font-weight:900;letter-spacing:.08em}
+.yard #menu{max-height:95vh;max-width:min(600px,94vw);overflow:auto;touch-action:pan-y}
+.yard #menu button{padding:10px 14px}
+#guide{text-align:left;font-size:13px;line-height:1.5;color:#c6dde9}
+.mobile #buttons{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;right:max(12px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom))}
+.mobile #buttons button{width:clamp(43px,6vw,66px);height:clamp(36px,8vh,54px);border-radius:8px;color:#fff;background:#102a41bd;font-size:13px;border:1px solid #ffffffe0;font-weight:bold;padding:0}
+.mobile #buttons button[data-key=LMB],.mobile #buttons button[data-key=KeyE]{background:#ffca40;color:#0f283e}
+.mobile #buttons button:active{background:#208c99}
+.mobile #binding{display:none}
+.mobile #dock{font-size:12px;padding:7px 9px}
+@media(max-height:560px),(max-width:850px){
+.yard #hud{font-size:11px}
+#status{top:18%;font-size:13px;width:54%}
+#instrument,#power{padding:5px 7px;top:10px}
+.yard #pause{top:10px;right:10px;width:36px;height:36px}
+#power{right:52px}
+#parts{padding:9px}
+#parts>div:first-child{padding-bottom:6px}
+#parts button{padding:.3em 0}
+#recipes{gap:4px}
+.yard #menu{padding:15px}
+}
+@media(max-width:590px){
+#recipes{grid-template-columns:repeat(3,1fr)}
+#status{top:15%;width:90%}
+.yard #mode{display:none}
+#instrument{left:5px}
+#readout{max-width:120px}
+.mobile #dock{bottom:212px}
+.mobile #stick{left:15px;bottom:50px}
+#power{max-width:39vw}
+#binding{white-space:normal}
+}

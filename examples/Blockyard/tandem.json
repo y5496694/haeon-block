@@ -1,0 +1,21 @@
+[
+  {"op":"block","cmd":"spawn","id":"frontRig","kind":"wheels","at":[-40,0,-33],"paint":3},
+  {"op":"block","cmd":"spawn","id":"rear","kind":"wheels","at":[-40,0,-27],"paint":3},
+  {"op":"block","cmd":"spawn","id":"pilotA","kind":"control","at":[-41,1.5,-33],"paint":1},
+  {"op":"block","cmd":"spawn","id":"packA","kind":"battery","at":[-39,1.5,-33],"paint":2},
+  {"op":"block","cmd":"spawn","id":"lowerL","kind":"engine","at":[-41,1.5,-26],"paint":0},
+  {"op":"block","cmd":"spawn","id":"lowerR","kind":"engine","at":[-39,1.5,-26],"paint":0},
+  {"op":"block","cmd":"spawn","id":"upperL","kind":"engine","at":[-41,2.85,-26],"paint":1},
+  {"op":"block","cmd":"spawn","id":"upperR","kind":"engine","at":[-39,2.85,-26],"paint":1},
+  {"op":"block","cmd":"wire","id":"pilotA","to":"packA"},
+  {"op":"block","cmd":"wire","id":"packA","to":"frontRig"},
+  {"op":"block","cmd":"wire","id":"packA","to":"rear"},
+  {"op":"block","cmd":"wire","id":"rear","to":"lowerL"},
+  {"op":"block","cmd":"wire","id":"rear","to":"lowerR"},
+  {"op":"warp","at":[-44,0,-31],"look":[-13,-22]},
+  {"op":"block","cmd":"enter","id":"pilotA"},
+  {"op":"block","cmd":"switch","id":"pilotA","on":true},
+  {"op":"step","frames":16,"move":[0,1]},
+  {"op":"step","frames":75,"move":[0.35,0.27]},
+  {"op":"step","frames":105,"move":[-0.29,0.35]}
+]

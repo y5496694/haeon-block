@@ -1,0 +1,5 @@
+[
+  {"op":"warp","at":[-25,0,10]},
+  {"op":"block","cmd":"spawn","id":"ballistic","kind":"brick","at":[-25,1,6],"velocity":[0,0,24]},
+  {"op":"step","frames":9}
+]

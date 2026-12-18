@@ -1,0 +1,10 @@
+[
+  {"op":"block","cmd":"spawn","id":"leftPack","kind":"battery","at":[112,2.1,68],"charge":50},
+  {"op":"block","cmd":"spawn","id":"rightPack","kind":"battery","at":[116,2.1,68],"charge":16},
+  {"op":"block","cmd":"wire","id":"flatPack","to":"leftPack"},
+  {"op":"block","cmd":"wire","id":"flatPack","to":"rightPack"},
+  {"op":"warp","at":[109.5,0,72],"look":[-13,0]},
+  {"op":"block","cmd":"enter","id":"flatSeat"},
+  {"op":"block","cmd":"switch","id":"flatSeat","on":true},
+  {"op":"step","frames":120,"move":[0,1]}
+]

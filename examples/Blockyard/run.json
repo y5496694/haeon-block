@@ -1,0 +1,4 @@
+[
+  {"op":"warp","at":[-30,0,19],"look":[-15,20]},
+  {"op":"step","frames":31,"move":[0,1],"sprint":true}
+]

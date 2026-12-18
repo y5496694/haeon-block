@@ -1,0 +1,7 @@
+[
+  {"op":"warp","at":[-16,0,6],"look":[-12,90]},
+  {"op":"block","cmd":"enter","id":"pilot"},
+  {"op":"block","cmd":"switch","id":"pilot","on":true},
+  {"op":"step","frames":117,"jump":true},
+  {"op":"step","frames":55,"move":[0.55,1],"look":[-16,-27]}
+]

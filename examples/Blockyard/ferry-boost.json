@@ -1,0 +1,8 @@
+[
+  {"op":"block","cmd":"spawn","id":"aux","kind":"engine","at":[-23,1.57,22]},
+  {"op":"block","cmd":"wire","id":"aux","to":"pontoonR"},
+  {"op":"warp","at":[-24.8,0,16.6],"look":[-12,180]},
+  {"op":"block","cmd":"enter","id":"ferrySeat"},
+  {"op":"block","cmd":"switch","id":"ferrySeat","on":true},
+  {"op":"step","frames":90,"move":[0,1]}
+]

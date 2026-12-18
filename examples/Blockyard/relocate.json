@@ -1,0 +1,9 @@
+[
+  {"op":"warp","at":[4.4,0,3],"look":[-26,0]},
+  {"op":"block","cmd":"monitor","id":"cell","on":true},
+  {"op":"block","cmd":"fuel","id":"genset","to":"can"},
+  {"op":"step","frames":78},
+  {"op":"block","cmd":"grab","id":"cell"},
+  {"op":"block","cmd":"place","at":[5,0,0]},
+  {"op":"step","frames":42,"move":[-0.38,0]}
+]

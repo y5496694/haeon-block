@@ -1,0 +1,19 @@
+[
+  {"op":"warp","at":[71.37,0,74],"look":[-5.18,0]},
+  {"op":"step","frames":2,"buttons":["V"]},
+  {"op":"state"},
+  {"op":"step","frames":2,"buttons":["LMB"]},
+  {"op":"state"},
+  {"op":"step","frames":2,"look":[8.854,-26.634]},
+  {"op":"state"},
+  {"op":"step","frames":2,"buttons":["E"]},
+  {"op":"state"},
+  {"op":"step","frames":2,"look":[14.677,-16.063]},
+  {"op":"state"},
+  {"op":"step","frames":2,"buttons":["RMB"]},
+  {"op":"state"},
+  {"op":"step","frames":2,"look":[8.854,-26.634],"buttons":["LMB"]},
+  {"op":"step","frames":2,"look":[-5.18,0],"buttons":["LMB"]},
+  {"op":"state"},
+  {"op":"step","frames":1,"buttons":["V"]}
+]

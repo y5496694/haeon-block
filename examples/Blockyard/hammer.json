@@ -1,0 +1,16 @@
+[
+  {"op":"warp","at":[-32,0,10],"look":[-24,0]},
+  {"op":"block","cmd":"select","kind":"beam"},
+  {"op":"step","frames":2,"buttons":["WheelUp","C"]},
+  {"op":"state"},
+  {"op":"step","frames":2,"buttons":["LMB"]},
+  {"op":"state"},
+  {"op":"step","frames":2,"buttons":["RMB"]},
+  {"op":"state"},
+  {"op":"step","frames":1,"buttons":["2"]},
+  {"op":"step","frames":1,"buttons":["X"]},
+  {"op":"state"},
+  {"op":"step","frames":1,"look":[-25,-28],"buttons":["LMB"]},
+  {"op":"state"},
+  {"op":"step","frames":1,"buttons":["1"]}
+]

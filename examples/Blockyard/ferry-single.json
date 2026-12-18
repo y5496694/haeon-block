@@ -1,0 +1,7 @@
+[
+  {"op":"block","cmd":"unwire","id":"ferryCell","to":"pontoonR"},
+  {"op":"warp","at":[-24.8,0,16.6],"look":[-12,180]},
+  {"op":"block","cmd":"enter","id":"ferrySeat"},
+  {"op":"block","cmd":"switch","id":"ferrySeat","on":true},
+  {"op":"step","frames":90,"move":[0,1]}
+]

@@ -1,0 +1,7 @@
+[
+  {"op":"warp","at":[-32,0,10],"look":[-24,0]},
+  {"op":"block","cmd":"select","kind":"brick"},
+  {"op":"step","frames":2,"buttons":["LMB"]},
+  {"op":"step","frames":7,"buttons":["X"]},
+  {"op":"step","frames":55,"buttons":["G"],"holdG":true,"look":[-12,0]}
+]

@@ -1,0 +1,5 @@
+[
+  {"op":"block","cmd":"grab","id":"testMass"},
+  {"op":"block","cmd":"attach","id":"span","stud":2,"socket":0},
+  {"op":"step","frames":60,"look":[-16,33]}
+]

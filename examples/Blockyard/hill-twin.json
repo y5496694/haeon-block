@@ -1,0 +1,7 @@
+[
+  {"op":"block","cmd":"wire","id":"hillR","to":"hillDriveR"},
+  {"op":"warp","at":[67.5,0,72],"look":[-13,0]},
+  {"op":"block","cmd":"enter","id":"hillSeat"},
+  {"op":"block","cmd":"switch","id":"hillSeat","on":true},
+  {"op":"step","frames":125,"move":[0,1]}
+]

@@ -1,0 +1,6 @@
+[
+  {"op":"block","cmd":"grab","id":"pack","single":true},
+  {"op":"block","cmd":"place","at":[28,0,0]},
+  {"op":"block","cmd":"enter","id":"helm"},
+  {"op":"step","frames":5}
+]

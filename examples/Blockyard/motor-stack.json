@@ -1,0 +1,17 @@
+[
+  {"op":"block","cmd":"spawn","id":"rig","kind":"wheels","at":[-40,0,-30],"paint":3},
+  {"op":"block","cmd":"spawn","id":"benchSeat","kind":"control","at":[-41,1.5,-31],"paint":1},
+  {"op":"block","cmd":"spawn","id":"benchCell","kind":"battery","at":[-39,1.5,-31],"paint":2},
+  {"op":"block","cmd":"spawn","id":"lowerL","kind":"engine","at":[-41,1.5,-29],"paint":0},
+  {"op":"block","cmd":"spawn","id":"lowerR","kind":"engine","at":[-39,1.5,-29],"paint":0},
+  {"op":"block","cmd":"spawn","id":"upperL","kind":"engine","at":[-41,2.85,-29],"paint":1},
+  {"op":"block","cmd":"spawn","id":"upperR","kind":"engine","at":[-39,2.85,-29],"paint":1},
+  {"op":"block","cmd":"wire","id":"benchSeat","to":"benchCell"},
+  {"op":"block","cmd":"wire","id":"benchCell","to":"rig"},
+  {"op":"block","cmd":"wire","id":"rig","to":"lowerL"},
+  {"op":"block","cmd":"wire","id":"rig","to":"lowerR"},
+  {"op":"warp","at":[-44,0,-26],"look":[-13,-22]},
+  {"op":"block","cmd":"enter","id":"benchSeat"},
+  {"op":"block","cmd":"switch","id":"benchSeat","on":true},
+  {"op":"step","frames":90,"move":[0,1]}
+]

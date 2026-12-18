@@ -1,0 +1,6 @@
+[
+  {"op":"warp","at":[-75,0,5],"look":[-13,0]},
+  {"op":"block","cmd":"enter","id":"cargoPilot"},
+  {"op":"block","cmd":"switch","id":"cargoPilot","on":true},
+  {"op":"step","frames":120,"jump":true}
+]

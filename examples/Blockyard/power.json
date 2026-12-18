@@ -1,0 +1,9 @@
+[
+  {"op":"block","cmd":"sun","sunlight":0},
+  {"op":"block","cmd":"fuel","id":"genset","to":"can"},
+  {"op":"step","frames":60},
+  {"op":"state"},
+  {"op":"block","cmd":"unwire","id":"cell","to":"genset"},
+  {"op":"block","cmd":"sun","sunlight":1},
+  {"op":"step","frames":120}
+]
