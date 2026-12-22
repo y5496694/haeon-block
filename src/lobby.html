@@ -1,10 +1,19 @@
 <dialog id="hcLobby" data-craft-session="" aria-labelledby="lobbyTitle">
 <header><strong id="lobbyTitle">멀티 플레이</strong><button id="who" hidden></button><button id="lobbyClose" aria-label="닫기">×</button></header>
+<a id="schoolServer" href="https://aiedue.ddns.net/haeon-block/?school=1" aria-labelledby="schoolTitle" aria-describedby="schoolHelp" referrerpolicy="no-referrer">
+<svg aria-hidden="true" width="28" height="28" viewBox="0 0 16 16" shape-rendering="crispEdges">
+<path fill="#f5d584" d="M1 7h14v7H1z"/><path fill="#fff2bd" d="M5 4h6v10H5z"/>
+<path fill="#d96743" d="M0 6h4V5h1V4h1V3h1V2h2v1h1v1h1v1h1v1h4v2h-5V6h-1V5H9V4H7v1H6v1H5v2H0z"/>
+<path fill="#345262" d="M2 9h2v3H2zm10 0h2v3h-2zM7 6h2v2H7zm0 4h2v4H7z"/>
+<path fill="#c5d794" d="M0 14h16v1H0z"/></svg>
+<span id="schoolTitle">에이두 서버</span><span id="schoolHelp">에이두 스쿨 계정으로 입장</span>
+<svg aria-hidden="true" width="12" height="16" viewBox="0 0 12 16"><path fill="none" stroke="currentColor" stroke-width="3" d="M2 2l6 6-6 6"/></svg>
+</a>
 <section id="identity" hidden>
-<label>플레이어 이름<input id="nickname" maxlength="12" autocomplete="off" placeholder="이름을 입력하세요"></label>
+<label>같은 네트워크에서 쓸 이름<input id="nickname" maxlength="12" autocomplete="off" placeholder="이름을 입력하세요"></label>
 <small>이 기기에서 이름별로 UID를 기억해요. 같은 이름을 쓰는 다른 사람과 구분할 수 있어요.</small>
 <div id="known"></div>
-<button class="go" id="login">로그인</button>
+<button class="go" id="login">이 이름으로 시작</button>
 </section>
 <section id="browse" hidden>
 <div class="row"><strong id="netLabel">같은 네트워크의 방</strong><button id="refreshRooms">새로고침</button></div>

@@ -2,6 +2,7 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
 const live=false,pack=false,label=live?'live':'dev',url=live?'https://aiedue.ddns.net/haeon-craft/':'http://127.0.0.1:8756/haeon-craft/';
 const screen=(p,id)=>p.screenshot({path:'work/craft-'+label+'-'+id+'.png',scale:'css'});
 (async()=>{
+ const schoolURL='https://aiedue.ddns.net/haeon-block/?school=1';
  const b=await chromium.launch({channel:'chrome',headless:true});
  const pages=[],errors=[];
  let server;
@@ -36,8 +37,12 @@ const screen=(p,id)=>p.screenshot({path:'work/craft-'+label+'-'+id+'.png',scale:
     let eye=await p.evaluate(()=>haeon.stats().eye);
     await p.waitForTimeout(720);assert.notDeepEqual(eye,await p.evaluate(()=>haeon.stats().eye));
     await p.tap('#multiplayer');await p.waitForSelector('#hcLobby:not([aria-busy]) #nickname:visible');
+    const school=p.getByRole('link',{name:'에이두 서버',exact:true});
+    assert(await school.isVisible());
+    assert.equal(await school.getAttribute('href'),schoolURL);
     await p.fill('#nickname','하늘');await p.tap('#login');
     await p.waitForSelector('#hcLobby:not([aria-busy]) #newRoom:visible');
+    assert(await school.isVisible());
     return p;
    };
    const a=first=await add(0),other=await add(1);
@@ -45,6 +50,7 @@ const screen=(p,id)=>p.screenshot({path:'work/craft-'+label+'-'+id+'.png',scale:
    assert(u&&v&&u!==v);console.log('distinct UIDs');
    let title='연결 시험 '+Date.now().toString().slice(-4);
    await a.tap('#newRoom');await a.fill('#roomTitle',title);await screen(a,'host');
+   assert(await a.locator('#schoolServer').isHidden());
    await a.tap('#hostRoom');await a.waitForFunction(()=>haeon.stats()?.players===1);
    await other.tap('#refreshRooms');await other.waitForSelector('#hcLobby:not([aria-busy]) #roomList');
    if(await other.locator('#roomList button').filter({hasText:title}).count()){
@@ -90,6 +96,25 @@ const screen=(p,id)=>p.screenshot({path:'work/craft-'+label+'-'+id+'.png',scale:
      console.log('map restored',file,await a.evaluate(()=>[haeon.stats().blocks.mode,haeon.stats().blocks.driver,haeon.stats().blocks.benchAim]));
      await close(a);
    }
+   // The school link must work even while the LAN profile lookup is pending.
+   // Intercept navigation so the test never contacts the live school service.
+   await a.setViewportSize({width:390,height:844});
+   await a.route(schoolURL,route=>route.fulfill({contentType:'text/html',body:'<main id="schoolEntry"></main>'}));
+   let release;
+   const pending=new Promise(resolve=>{release=resolve});
+   await a.route('**/api/lobby',async route=>{await pending;await route.abort().catch(()=>{})});
+   try{
+     await a.tap('#multiplayer');
+     const link=a.locator('#hcLobby[aria-busy=true] #schoolServer');
+     await link.waitFor({state:'visible'});
+     assert(await link.evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight));
+     const nav=a.waitForRequest(req=>req.isNavigationRequest()&&req.url()===schoolURL);
+     await link.tap();
+     const entry=await nav;
+     assert.equal(entry.method(),'GET');assert.equal(entry.postData(),null);
+     await a.waitForSelector('#schoolEntry',{state:'attached'});
+   }finally{release()}
+   console.log('PASS school link with pending local profile');
    assert.deepEqual(errors,[]);console.log('PASS cache, rooms, movement, shared map, sub, rejoin and import of both modes');
  }catch(e){
    for(let [i,p] of pages.entries())if(!p.isClosed()){await screen(p,'error'+i).catch(()=>{});console.log(await p.evaluate(()=>[document.querySelector('#lobbyNote')?.textContent,document.querySelector('#netBadge')?.textContent?.slice(0,4),window.haeon?.stats()?.frame,window.haeon?.stats()?.players]).catch(()=>''))}

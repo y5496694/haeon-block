@@ -33,6 +33,7 @@ const multiplayer=(()=>{
     function show(id){
         for(const key of ['identity','browse','hosting'])$(key).hidden=key!==id;
         $('who').hidden=id==='identity';
+        $('schoolServer').hidden=id==='hosting';
         $('lobbyTitle').textContent=id==='hosting'?'방 만들기':'멀티 플레이';
         note.textContent='';
     }
@@ -81,7 +82,7 @@ const multiplayer=(()=>{
             const b=document.createElement('button');b.textContent=tag(u.name,u.uid);
             b.onclick=task(()=>signIn(u.name));$('known').append(b);
         }
-        $('nickname').focus();
+        if(!matchMedia('(pointer:coarse)').matches)$('nickname').focus({preventScroll:true});
     }
     async function list(auto=false){
         if(!auto)show('browse');
@@ -115,7 +116,7 @@ const multiplayer=(()=>{
         $('ownSlot').hidden=!readSlot(mode).snapshot;
     }
     button.onclick=task(async()=>{
-        panel.showModal();show('identity');note.textContent='로그인 확인 중…';
+        panel.showModal();show('identity');panel.scrollTop=0;note.textContent='프로필 확인 중…';
         await signIn();
     });
     $('lobbyClose').onclick=()=>panel.close();

@@ -1698,6 +1698,13 @@ dialog h2{margin:6px 0 28px}dialog button{margin:5px}pre{position:fixed;inset:8%
 #hcLobby header,#hcLobby .row,#known{display:flex;gap:7px;align-items:center}
 #hcLobby header{margin-bottom:13px}
 #hcLobby header strong{font-size:1.3em;margin-right:auto}
+#hcLobby #schoolServer{box-sizing:border-box;display:flex;align-items:center;gap:10px;min-height:48px;padding:7px 13px;margin-bottom:14px;background:#355970;color:white;border:2px solid #18191c;box-shadow:inset 3px 3px #7899a8,inset -3px -3px #203445;text-decoration:none;text-shadow:1px 1px #17242c;line-height:1.25;touch-action:manipulation}
+#hcLobby #schoolServer:is(:hover,:focus-visible){background:#436e86;outline:3px solid #fff675;outline-offset:1px}
+#hcLobby #schoolTitle{font-weight:800;white-space:nowrap}
+#hcLobby #schoolHelp{margin-left:auto;font-size:.87em;color:#e4f4fc;word-break:keep-all;text-align:right}
+#hcLobby #schoolServer svg{flex:none}
+@media(max-width:420px){#hcLobby #schoolServer{display:grid;grid-template-columns:auto 1fr auto;gap:2px 9px}#hcLobby #schoolServer svg{grid-row:1/3}#hcLobby #schoolServer svg:last-child{grid-column:3}#hcLobby #schoolHelp{grid-column:2;margin:0;text-align:left}}
+@media(max-height:430px){#hcLobby #schoolServer{margin-bottom:7px;min-height:44px;padding-block:5px}}
 #hcLobby section{position:static;inset:auto;width:100%;height:auto;display:grid;gap:12px}
 #hcLobby header,#hcGarage header{letter-spacing:0;font-size:1em}
 #hcGarage #hcLeave{margin-left:auto}
@@ -1757,11 +1764,20 @@ dialog h2{margin:6px 0 28px}dialog button{margin:5px}pre{position:fixed;inset:8%
 </style>
 <dialog id="hcLobby" data-craft-session="" aria-labelledby="lobbyTitle">
 <header><strong id="lobbyTitle">멀티 플레이</strong><button id="who" hidden></button><button id="lobbyClose" aria-label="닫기">×</button></header>
+<a id="schoolServer" href="https://aiedue.ddns.net/haeon-block/?school=1" aria-labelledby="schoolTitle" aria-describedby="schoolHelp" referrerpolicy="no-referrer">
+<svg aria-hidden="true" width="28" height="28" viewBox="0 0 16 16" shape-rendering="crispEdges">
+<path fill="#f5d584" d="M1 7h14v7H1z"/><path fill="#fff2bd" d="M5 4h6v10H5z"/>
+<path fill="#d96743" d="M0 6h4V5h1V4h1V3h1V2h2v1h1v1h1v1h1v1h4v2h-5V6h-1V5H9V4H7v1H6v1H5v2H0z"/>
+<path fill="#345262" d="M2 9h2v3H2zm10 0h2v3h-2zM7 6h2v2H7zm0 4h2v4H7z"/>
+<path fill="#c5d794" d="M0 14h16v1H0z"/></svg>
+<span id="schoolTitle">에이두 서버</span><span id="schoolHelp">에이두 스쿨 계정으로 입장</span>
+<svg aria-hidden="true" width="12" height="16" viewBox="0 0 12 16"><path fill="none" stroke="currentColor" stroke-width="3" d="M2 2l6 6-6 6"/></svg>
+</a>
 <section id="identity" hidden>
-<label>플레이어 이름<input id="nickname" maxlength="12" autocomplete="off" placeholder="이름을 입력하세요"></label>
+<label>같은 네트워크에서 쓸 이름<input id="nickname" maxlength="12" autocomplete="off" placeholder="이름을 입력하세요"></label>
 <small>이 기기에서 이름별로 UID를 기억해요. 같은 이름을 쓰는 다른 사람과 구분할 수 있어요.</small>
 <div id="known"></div>
-<button class="go" id="login">로그인</button>
+<button class="go" id="login">이 이름으로 시작</button>
 </section>
 <section id="browse" hidden>
 <div class="row"><strong id="netLabel">같은 네트워크의 방</strong><button id="refreshRooms">새로고침</button></div>
@@ -5795,6 +5811,7 @@ const multiplayer=(()=>{
     function show(id){
         for(const key of ['identity','browse','hosting'])$(key).hidden=key!==id;
         $('who').hidden=id==='identity';
+        $('schoolServer').hidden=id==='hosting';
         $('lobbyTitle').textContent=id==='hosting'?'방 만들기':'멀티 플레이';
         note.textContent='';
     }
@@ -5843,7 +5860,7 @@ const multiplayer=(()=>{
             const b=document.createElement('button');b.textContent=tag(u.name,u.uid);
             b.onclick=task(()=>signIn(u.name));$('known').append(b);
         }
-        $('nickname').focus();
+        if(!matchMedia('(pointer:coarse)').matches)$('nickname').focus({preventScroll:true});
     }
     async function list(auto=false){
         if(!auto)show('browse');
@@ -5877,7 +5894,7 @@ const multiplayer=(()=>{
         $('ownSlot').hidden=!readSlot(mode).snapshot;
     }
     button.onclick=task(async()=>{
-        panel.showModal();show('identity');note.textContent='로그인 확인 중…';
+        panel.showModal();show('identity');panel.scrollTop=0;note.textContent='프로필 확인 중…';
         await signIn();
     });
     $('lobbyClose').onclick=()=>panel.close();

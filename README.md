@@ -2,11 +2,13 @@
 
 [해온 블럭에서 플레이](https://aiedue.ddns.net/haeon-block/) · [해온 크래프트에서 플레이](https://aiedue.ddns.net/haeon-craft/) · [구형 태블릿용 최저 설정과 FPS 표시로 열기](https://aiedue.ddns.net/haeon-craft/#hc=144,38,24,1,1,1,0,2,1,1) · [나래 도메인](https://aiedue.ddns.net/domain)
 
-[Windows x64 다운로드](https://github.com/y5496694/haeon-block-server/releases/download/craft-v1.2.0/HaeonCraft-Server-Windows-x64.zip) · [탈것 조립과 수리](PARTS.md) · [기존 네이티브 개발 키트](https://github.com/y5496694/haeon-block/tree/main/legacy)
+[Windows x64 다운로드](https://github.com/y5496694/haeon-block-server/releases/download/craft-v1.2.1/HaeonCraft-Server-Windows-x64.zip) · [탈것 조립과 수리](PARTS.md) · [기존 네이티브 개발 키트](https://github.com/y5496694/haeon-block/tree/main/legacy)
 
 ## 시작과 멀티 플레이
 
-처음에는 서바이벌 마을 상공을 순회합니다. **싱글 플레이**로 서바이벌과 창의를 고르거나, **멀티 플레이**에서 이름을 입력하세요. 같은 이름이라도 기기별로 UID가 다릅니다. 이름 옆 식별자를 눌러 이 기기의 다른 프로필을 선택할 수 있습니다. 캐시와 사이트 데이터를 지우거나 다른 브라우저를 쓰면 새 UID가 생길 수 있습니다.
+**멀티 플레이 → 에이두 서버**를 누르면 에이두 스쿨 계정으로 학교 멀티 서버에 입장합니다. 로그인이 필요하면 같은 탭에서 스쿨 로그인 화면이 열립니다. 기기에서 쓰는 별명을 먼저 만들 필요는 없습니다. 로컬 서버팩에서도 이 버튼은 인터넷을 통해 에이두 스쿨에 연결됩니다.
+
+**같은 네트워크에서 플레이**하려면 멀티 플레이 화면에서 이름을 입력하세요. 같은 이름이라도 기기별로 UID가 다릅니다. 이름 옆 식별자를 눌러 이 기기의 다른 프로필을 선택할 수 있습니다. 캐시와 사이트 데이터를 지우거나 다른 브라우저를 쓰면 새 UID가 생길 수 있습니다.
 
 1. 방장이 **방 만들기**에서 창의 또는 서바이벌을 선택합니다. **내 맵 불러오기**로 기존 싱글 플레이 JSON을 고르면 해당 모드가 자동으로 선택됩니다. 도입부를 마친 서바이벌 맵과 창의 맵을 지원합니다.
 2. 다른 플레이어는 5초마다 자동으로 갱신되는 목록에서 방을 선택하거나 일시 정지 메뉴의 8자리 코드를 입력합니다. **방 코드 복사**를 누를 수 있습니다. 브라우저가 복사를 막으면 표시된 코드를 길게 눌러 복사하세요. 공개 주소에서는 같은 공인 IPv4 또는 IPv6 /64 네트워크에 있어야 합니다. 공용망이나 VPN에서는 실제 Wi-Fi 범위와 다를 수 있습니다. 최대 8명이 함께 플레이하며 방마다 맵과 탈것을 공유합니다.

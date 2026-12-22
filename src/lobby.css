@@ -17,6 +17,13 @@
 #hcLobby header,#hcLobby .row,#known{display:flex;gap:7px;align-items:center}
 #hcLobby header{margin-bottom:13px}
 #hcLobby header strong{font-size:1.3em;margin-right:auto}
+#hcLobby #schoolServer{box-sizing:border-box;display:flex;align-items:center;gap:10px;min-height:48px;padding:7px 13px;margin-bottom:14px;background:#355970;color:white;border:2px solid #18191c;box-shadow:inset 3px 3px #7899a8,inset -3px -3px #203445;text-decoration:none;text-shadow:1px 1px #17242c;line-height:1.25;touch-action:manipulation}
+#hcLobby #schoolServer:is(:hover,:focus-visible){background:#436e86;outline:3px solid #fff675;outline-offset:1px}
+#hcLobby #schoolTitle{font-weight:800;white-space:nowrap}
+#hcLobby #schoolHelp{margin-left:auto;font-size:.87em;color:#e4f4fc;word-break:keep-all;text-align:right}
+#hcLobby #schoolServer svg{flex:none}
+@media(max-width:420px){#hcLobby #schoolServer{display:grid;grid-template-columns:auto 1fr auto;gap:2px 9px}#hcLobby #schoolServer svg{grid-row:1/3}#hcLobby #schoolServer svg:last-child{grid-column:3}#hcLobby #schoolHelp{grid-column:2;margin:0;text-align:left}}
+@media(max-height:430px){#hcLobby #schoolServer{margin-bottom:7px;min-height:44px;padding-block:5px}}
 #hcLobby section{position:static;inset:auto;width:100%;height:auto;display:grid;gap:12px}
 #hcLobby header,#hcGarage header{letter-spacing:0;font-size:1em}
 #hcGarage #hcLeave{margin-left:auto}
