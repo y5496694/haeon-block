@@ -1,12 +1,12 @@
 # 해온 크래프트
 
-[해온 블럭에서 플레이](https://aiedue.ddns.net/haeon-block/) · [해온 크래프트에서 플레이](https://aiedue.ddns.net/haeon-craft/) · [구형 태블릿용 최저 설정과 FPS 표시로 열기](https://aiedue.ddns.net/haeon-craft/#hc=144,38,24,1,1,1,0,2,1,1) · [나래 도메인](https://aiedue.ddns.net/domain)
+[해온 크래프트 · 기존 주소](https://aiedue.ddns.net/haeon-block/) · [해온 크래프트 · 기본 주소](https://aiedue.ddns.net/haeon-craft/) · [구형 태블릿용 최저 설정과 FPS 표시로 열기](https://aiedue.ddns.net/haeon-craft/#hc=144,38,24,1,1,1,0,2,1,1) · [나래 도메인](https://aiedue.ddns.net/domain)
 
-[Windows x64 다운로드](https://github.com/y5496694/haeon-block-server/releases/download/craft-v1.2.1/HaeonCraft-Server-Windows-x64.zip) · [탈것 조립과 수리](PARTS.md) · [기존 네이티브 개발 키트](https://github.com/y5496694/haeon-block/tree/main/legacy)
+[Windows x64 다운로드](https://github.com/y5496694/haeon-block-server/releases/download/craft-v1.2.2/HaeonCraft-Server-Windows-x64.zip) · [탈것 조립과 수리](PARTS.md) · [기존 네이티브 개발 키트](https://github.com/y5496694/haeon-block/tree/main/legacy)
 
 ## 시작과 멀티 플레이
 
-**멀티 플레이 → 에이두 서버**를 누르면 에이두 스쿨 계정으로 학교 멀티 서버에 입장합니다. 로그인이 필요하면 같은 탭에서 스쿨 로그인 화면이 열립니다. 기기에서 쓰는 별명을 먼저 만들 필요는 없습니다. 로컬 서버팩에서도 이 버튼은 인터넷을 통해 에이두 스쿨에 연결됩니다.
+**멀티 플레이 → 에이두 서버**를 누르면 에이두 스쿨 계정으로 학교 멀티 서버에 입장합니다. 전용 로그인 화면에서 학생은 숫자 코드, 교사는 교사 계정으로 로그인하면 바로 입장합니다. 이미 로그인한 계정은 학교의 입장 권한 검사를 거쳐 같은 월드에 접속합니다. 학교 월드는 서버에 자동으로 저장됩니다. 기기에서 쓰는 별명을 먼저 만들 필요는 없습니다. 로컬 서버팩에서도 이 버튼은 인터넷을 통해 에이두 스쿨에 연결됩니다.
 
 **같은 네트워크에서 플레이**하려면 멀티 플레이 화면에서 이름을 입력하세요. 같은 이름이라도 기기별로 UID가 다릅니다. 이름 옆 식별자를 눌러 이 기기의 다른 프로필을 선택할 수 있습니다. 캐시와 사이트 데이터를 지우거나 다른 브라우저를 쓰면 새 UID가 생길 수 있습니다.
 

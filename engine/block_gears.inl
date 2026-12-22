@@ -36,6 +36,8 @@ struct GearInventory {
             ++foils;
         }
         if(spaceCore(k)&&p.orbit)inOrbit=true;
+        // Legacy hulls are passive. Their wired jet and reactor supply thrust.
+        if(k==Starframe&&core<0)core=j;
         if(!wired)return;
         if(k==TrackUnit)++tracks;
         if(k==DriveTyre)driven++;

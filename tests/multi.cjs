@@ -2,7 +2,7 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
 const live=false,pack=false,label=live?'live':'dev',url=live?'https://aiedue.ddns.net/haeon-craft/':'http://127.0.0.1:8756/haeon-craft/';
 const screen=(p,id)=>p.screenshot({path:'work/craft-'+label+'-'+id+'.png',scale:'css'});
 (async()=>{
- const schoolURL='https://aiedue.ddns.net/haeon-block/?school=1';
+ const schoolURL='https://aiedue.ddns.net/school/haeon-join.html';
  const b=await chromium.launch({channel:'chrome',headless:true});
  const pages=[],errors=[];
  let server;

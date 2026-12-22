@@ -1,6 +1,6 @@
 # 해온 크래프트 · 탈것 조립과 제작표
 
-[해온 블럭에서 플레이](https://aiedue.ddns.net/haeon-block/) · [해온 크래프트에서 플레이](https://aiedue.ddns.net/haeon-craft/) · [최저 설정과 FPS 표시로 열기](https://aiedue.ddns.net/haeon-craft/#hc=144,38,24,1,1,1,0,2,1,1)
+[해온 크래프트 · 기존 주소](https://aiedue.ddns.net/haeon-block/) · [해온 크래프트 · 기본 주소](https://aiedue.ddns.net/haeon-craft/) · [최저 설정과 FPS 표시로 열기](https://aiedue.ddns.net/haeon-craft/#hc=144,38,24,1,1,1,0,2,1,1)
 
 **생존**에서는 작업대 또는 첨단 작업대를 열고 **탈것**을 누르세요. **제작 가능만**을 켜면 현재 수량으로 만들 수 있는 항목만 남습니다. 횟수 버튼을 바꾸면 재료량과 결과 수량이 함께 바뀝니다. 예를 들어 구동 바퀴를 5회 제작하면 철 주괴 15개와 플라스틱 15개를 써서 바퀴 10개가 나옵니다.
 

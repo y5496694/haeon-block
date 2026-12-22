@@ -1764,7 +1764,7 @@ dialog h2{margin:6px 0 28px}dialog button{margin:5px}pre{position:fixed;inset:8%
 </style>
 <dialog id="hcLobby" data-craft-session="" aria-labelledby="lobbyTitle">
 <header><strong id="lobbyTitle">멀티 플레이</strong><button id="who" hidden></button><button id="lobbyClose" aria-label="닫기">×</button></header>
-<a id="schoolServer" href="https://aiedue.ddns.net/haeon-block/?school=1" aria-labelledby="schoolTitle" aria-describedby="schoolHelp" referrerpolicy="no-referrer">
+<a id="schoolServer" href="https://aiedue.ddns.net/school/haeon-join.html" aria-labelledby="schoolTitle" aria-describedby="schoolHelp" referrerpolicy="no-referrer">
 <svg aria-hidden="true" width="28" height="28" viewBox="0 0 16 16" shape-rendering="crispEdges">
 <path fill="#f5d584" d="M1 7h14v7H1z"/><path fill="#fff2bd" d="M5 4h6v10H5z"/>
 <path fill="#d96743" d="M0 6h4V5h1V4h1V3h1V2h2v1h1v1h1v1h1v1h4v2h-5V6h-1V5H9V4H7v1H6v1H5v2H0z"/>
@@ -1868,7 +1868,7 @@ dialog h2{margin:6px 0 28px}dialog button{margin:5px}pre{position:fixed;inset:8%
 ;return moduleRtn}})();if(typeof exports==="object"&&typeof module==="object"){module.exports=Haeon;module.exports.default=Haeon}else if(typeof define==="function"&&define["amd"])define([],()=>Haeon);
 
 </script>
-<script type="module">window.localGame={"game.json": [0, 180597], "haeon.wasm": [180597, 4316000], "room.json": [4496597, 22], "assets/blast.wav": [4496619, 22094], "assets/click.wav": [4518713, 22094], "assets/crack.wav": [4540807, 22094], "assets/deny.wav": [4562901, 22094], "assets/hammer.wav": [4584995, 22094], "assets/reload.wav": [4607089, 22094], "assets/shot.wav": [4629183, 22094]};
+<script type="module">window.localGame={"game.json": [0, 180597], "haeon.wasm": [180597, 4316036], "room.json": [4496633, 22], "assets/blast.wav": [4496655, 22094], "assets/click.wav": [4518749, 22094], "assets/crack.wav": [4540843, 22094], "assets/deny.wav": [4562937, 22094], "assets/hammer.wav": [4585031, 22094], "assets/reload.wav": [4607125, 22094], "assets/shot.wav": [4629219, 22094]};
 let gamePack;
 // Shared by the browser and Node replay driver. No JavaScript simulation.
 export function bridge(mod){
@@ -4865,17 +4865,17 @@ async function loadHaeon(){
     });
 }
 async function loadPack(){
-    const filename="./game-22502075200a";
+    const filename="./game-ff2f50afabfa";
     if(typeof DecompressionStream==="function"){
         try{
             const res=await fetch(filename+".gz",{credentials:"omit"});
             if(!res.ok)throw Error("Compressed data "+res.status);
             const bytes=new Uint8Array(await new Response(res.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
-            if(bytes.length===4651277)return bytes;
+            if(bytes.length===4651313)return bytes;
         }catch(e){console.warn("Trying uncompressed game",e.message);}
     }
     const {raw}=await fetchAsset(filename+".bin",{credentials:"omit"});
-    if(raw.length!==4651277)throw Error("Incomplete game data");
+    if(raw.length!==4651313)throw Error("Incomplete game data");
     return raw;
 }
 gamePack=await loadPack();
