@@ -1,0 +1,11 @@
+build/
+work/
+*.sqlite*
+*.key
+*.log
+*.zip
+*.spec
+__pycache__/
+dist/
+*.pyc
+*.new

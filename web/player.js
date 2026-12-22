@@ -64,14 +64,23 @@ async function bytes(path,start,len){
     }
     return raw;
 }
-const embedded=window.localGame?await WebAssembly.compile(await bytes("haeon.wasm")):null;
-const mod=await window.Haeon(embedded?{
-    instantiateWasm(imports,ready){
-        const instance=new WebAssembly.Instance(embedded,imports);
-        ready(instance,embedded);
-        return instance.exports;
-    }
-}:{});
+async function loadHaeon(){
+    if(!window.localGame)return window.Haeon({});
+    const binary=await bytes("haeon.wasm");
+    // This Emscripten build waits for ready() and ignores the hook's return value.
+    // Forward asynchronous failures to the caller as well as factory failures.
+    return new Promise((resolve,reject)=>{
+        window.Haeon({
+            instantiateWasm(imports,ready){
+                WebAssembly.instantiate(binary,imports)
+                    .then(({instance,module})=>ready(instance,module))
+                    .catch(reject);
+                return {};
+            }
+        }).then(resolve,reject);
+    });
+}
+const mod=await loadHaeon();
 const {run,fill,game,files,init,geometry,settle}=await prepare(mod,bytes);
 // Touch-capable laptops still need mouse capture when a mouse starts play.
 if(game.blocks)touch=matchMedia("(pointer:coarse)").matches;

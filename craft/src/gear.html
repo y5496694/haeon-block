@@ -1,0 +1,19 @@
+<button type="button" id="hcShift" hidden aria-label="기어봉 열기" title="Q를 누른 채 기어 변경">
+  <svg viewBox="0 0 32 26" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M5 4v18M16 4v18M27 4v18M5 13h22"/><circle cx="5" cy="5" r="4" fill="#ffc541" stroke="#ffc541"/></svg>
+  <span></span><kbd>Q</kbd>
+</button>
+<div id="hcClutch" hidden>
+  <section role="dialog" aria-modal="true" aria-label="탈것 기어 선택" id="hcBox">
+    <header><strong>기어 변속</strong><small id="hcClutchLabel">클러치</small><button id="hcCancel" aria-label="변속 취소">✕</button></header>
+    <div id="hcGate">
+      <svg viewBox="0 0 400 200" preserveAspectRatio="none" aria-hidden="true">
+        <path d="M50 43V157M150 43V157M250 43V157M350 43V157M50 100H350" fill="none" stroke="#081824" stroke-width="15" stroke-linecap="round"/>
+        <path d="M50 43V157M150 43V157M250 43V157M350 43V157M50 100H350" fill="none" stroke="#547083" stroke-width="2"/>
+      </svg>
+      <div id="hcGears"></div>
+      <div id="hcKnob" aria-hidden="true">↕</div>
+    </div>
+    <div id="hcGearInfo" aria-live="polite"></div>
+    <footer id="hcShiftTip"></footer>
+  </section>
+</div>

@@ -1,0 +1,199 @@
+// WebAssembly ABI. Large buffers stay in linear memory, JSON carries metadata.
+#include "geometry.hpp"
+#include "blocks.hpp"
+#include <emscripten.h>
+namespace hn {
+std::unique_ptr<World> world;
+std::unique_ptr<Scene> scene;
+J original;
+string output, local;
+template <class T> double address(const T* p) {
+    return double(reinterpret_cast<uintptr_t>(p));
+}
+J start(const J& save) {
+    scene.reset();
+    world = std::make_unique<World>(original, path("/game"), save);
+    scene = std::make_unique<Scene>(*world);
+    local = "";
+    scene->prepareAvatars();
+    J mats = J::list(), embedded = J::obj();
+    for (auto& m : scene->materials)
+        mats.push(J{{"base", m.base.json()},
+                    {"scale", m.scale},
+                    {"metal", m.metal},
+                    {"rough", m.roughness},
+                    {"glow", m.emission},
+                    {"style", m.style},
+                    {"accent", m.accent},
+                    {"opacity", m.opacity},
+                    {"albedo", m.albedo},
+                    {"normal", m.normal},
+                    {"orm", m.orm}});
+    for (auto& [key, bytes] : scene->embedded)
+        embedded[key] = A{address(bytes.data()), bytes.size()};
+    return {{"materials", mats}, {"embedded", embedded}, {"stream", world->streamInfo()}};
+}
+J collect(float aspect, int height,const J& op) {
+    auto& w = *world;
+    auto& s = *scene;
+    w.pump();
+    if(w.yard&&w.yard->voyage.cover)w.yard->voyage.patrol=op.num("patrol");
+    s.webClip=op.num("limit");
+    s.webShadows=op.yes("shadows",true);
+    s.webSimple=op.yes("simple");
+    s.collect(w, aspect, false, height);
+    auto cam = w.camera();
+    A meshes, draws, lights, sounds;
+    static_assert(sizeof(M) == 48 && sizeof(Vertex) == 32);
+    for (int i = 0; i < int(s.meshes.size()); i++) {
+        auto& m = s.meshes[i];
+        bool skin = s.deformed.contains(i);
+        auto& vertices = skin ? s.deformed.at(i) : m.vertices;
+        meshes.push_back(A{m.version, address(vertices.data()), vertices.size(), address(m.indices.data()),
+                           m.indices.size(), skin});
+    }
+    for (auto& d : s.draws)
+        draws.push_back(A{d.mesh, d.material, address(d.transforms.data()), d.transforms.size(), d.shadow});
+    for (auto& l : s.lights) {
+        lights.push_back(A{l.pos.json(), l.tint.json(), l.range, l.dir.json(), l.cosAngle});
+        if (lights.size() == 8) break;
+    }
+    for (auto& a : w.sounds)
+        sounds.push_back(A{a.asset, a.db, a.loop});
+    w.sounds.clear();
+    static vector<uint32_t> pixels;
+    J flat = J::list();
+    if (w.data.has("plane")) {
+        auto& p = w.data.at("plane");
+        int u = p.integer("ppu");
+        int fw = int(p.at("size")[0].f()) * u, fh = int(p.at("size")[1].f()) * u;
+        pixels = w.draw2(fw, fh);
+        flat = A{address(pixels.data()), fw, fh};
+    }
+    A chart,pins,call,trail;
+    if(w.yard){
+        auto& y=*w.yard;
+        if(op.yes("map",true)){
+            y.drawRaidMap(w,[&](int color,std::initializer_list<V> vertices){
+                A points{"p",color};
+                for(auto p:vertices){points.push_back(p.x);points.push_back(p.z);}
+                chart.emplace_back(std::move(points));
+            },[&](int color,V point,float radius,bool stroke){
+                chart.push_back(A{"c",color,point.x,point.z,radius,stroke});
+            },[&](int color,V point,float px,const string& label){
+                chart.push_back(A{"t",color,point.x,point.z,px,label});
+            });
+        }
+        for(auto marker:y.raidPins(w,aspect))pins.push_back(A{marker.x,marker.y,marker.labelX,marker.meters});
+        auto a=y.guardCall(w,aspect),t=y.trailPin(w,aspect);
+        if(a.z)call=A{a.x,a.y,BlockYard::guardCry};
+        if(t.z)trail=A{t.x,t.y,t.z};
+    }
+    return {{"flat", flat},
+            {"immersed",w.immersed(cam.eye)},{"seaShade",w.seaShade(cam.eye)},
+            {"raidPins",pins},{"raidMap",std::move(chart)},{"guardCall",call},{"trailPin",trail},
+            {"mapUpdated",op.yes("map",true)},
+            {"frame", w.frame},
+            {"look", A{w.pitch, w.yaw}},
+            {"cinematic", w.shot.has("sequence")},
+            {"forward", cam.forward.json()},
+            {"right", cam.horizontal.json()},
+            {"up", cam.vertical.json()},
+            {"eye", cam.eye.json()},
+            {"fov", cam.fov},
+            {"far", cam.farPlane},
+            {"geometry", s.virtualStats},
+            {"draw", draws},
+            {"meshes", std::move(meshes)},{"blockIndex",w.yard?s.blockMesh[0]:-1},
+            {"lights", lights},
+            {"sounds", sounds},
+            {"prompt", w.prompt},
+            {"message", w.caption()},
+            {"won", w.won},
+            {"objective", w.objective},
+            {"hud", w.hud},
+            {"state", w.state},
+            {"stream", w.streamInfo()}};
+}
+J execute(const J& op) {
+    auto name = op.str("op");
+    if (name == "init") {
+        original = readJson("/game/game.json");
+        return start({});
+    }
+    if (name == "verifyRace") {
+        if (!original.object()) original = readJson("/game/game.json");
+        World sim(original, path("/game"));
+        return sim.raceOperation(op);
+    }
+    require(world != nullptr, "Not initialized");
+    auto& w = *world;
+    if (name == "reset") return start({});
+    if (name == "restore") return start(op.at("snapshot"));
+    if (name == "replica") {
+        local = op.str("id");
+        w.replicate(op.at("packet"), local);
+        return A{w.pitch,w.yaw};
+    }
+    if (name == "trial" || name == "rival") return w.raceOperation(op);
+    if(name=="viewport"){w.setViewportAspect(op.num("aspect",1.6f));return true;}
+    if(name=="raidBest"&&w.yard){w.yard->mergeRaidBest(w,BlockYard::RaidScore::read(op));return true;}
+    if (name == "draw") return collect(op.num("aspect", 1.6f), op.integer("height", 720),op);
+    if (name == "geometryPage") {
+        scene->acceptGeometry({op.str("asset"), op.integer("node")}, path("/cluster.bin"));
+        return true;
+    }
+    if (name == "stream") {
+        w.pump();
+        return w.streamInfo();
+    }
+    if (name == "page") {
+        w.install(op.str("key"), op.at("page"));
+        return true;
+    }
+    if (name == "step") {
+        auto& m = op.at("move");
+        Input input{m[0].f(), m[1].f(), op.yes("sprint"), op.yes("jump"), op.yes("use")};
+        input.gHeld = op.yes("holdG");
+        input.eHeld = op.yes("holdE");
+        input.push = op.yes("push");
+        input.fireHeld=op.yes("holdFire");
+        input.scopeHeld=op.yes("holdScope");
+        input.wheel = std::clamp(op.integer("wheel"), -8, 8);
+        input.hover = op.integer("hover", -1);
+        for (auto& k : op.at("buttons").items())
+            input.buttons.push_back(k.text());
+        w.look(op.at("look"));
+        int n = std::clamp(op.integer("frames", 1), 0, 216000);
+        for (int i = 0; i < n && !w.paused && local.empty(); i++) {
+            w.tick(input);
+            input.buttons.clear();
+            if (w.yard) {
+                input.use = false;
+                input.wheel = 0;
+            }
+        }
+        return w.frame;
+    }
+    if (name == "wind") return scene->wind(w, op);
+    if (name == "pose") return scene->skeleton(w, op.str("id"), op.at("anchors"));
+    if (name == "geometry") {
+        scene->collect(w, op.num("aspect", 1.6f), false, op.integer("height", 720));
+        return scene->virtualStats;
+    }
+    if (name == "audit") return scene->audit(w);
+    if (name == "state" || name == "ray" || name == "sweep" || name == "inspect" || name == "contacts" ||
+        name == "path")
+        return w.query(op);
+    w.action(op);
+    return true;
+}
+extern "C" EMSCRIPTEN_KEEPALIVE const char* hn(const char* json) {
+    try {
+        output = execute(J::parse(json)).dump();
+    } catch (const std::exception& e) {
+        output = J{{"error", e.what()}}.dump();
+    }
+    return output.c_str();
+}
+} // namespace hn

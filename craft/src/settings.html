@@ -1,0 +1,30 @@
+<dialog id="craftSettings" aria-labelledby="craftLabel">
+  <div class="hcTop"><h2 id="craftLabel">설정</h2><button type="button" id="hcClose" aria-label="취소하고 닫기">✕</button></div>
+  <div class="hcTabs" role="tablist" aria-label="설정 분류">
+    <button role="tab" id="hcPerformance" aria-selected="true" aria-controls="hcMain">성능</button>
+    <button role="tab" id="hcExtras" aria-selected="false" aria-controls="hcDetail">세부 설정</button>
+  </div>
+  <div class="hcBody">
+    <div id="hcMain" role="tabpanel" aria-labelledby="hcPerformance">
+      <div class="hcPresets" aria-label="성능 단계">
+        <button data-profile="0">최저</button><button data-profile="1">가볍게</button>
+        <button data-profile="2">균형</button><button data-profile="3">선명하게</button>
+      </div>
+      <p id="hcNote" aria-live="polite"></p>
+      <label>3D 해상도<select id="hcPixels"></select></label>
+      <label>시야 거리<select id="hcDistance"></select></label>
+      <label>최대 프레임<select id="hcRate"></select></label>
+      <label>자동 해상도 조절<input type="checkbox" id="hcAuto"></label>
+    </div>
+    <div id="hcDetail" role="tabpanel" aria-labelledby="hcExtras" hidden>
+      <label>간단한 블록 모양<input type="checkbox" id="hcSimple"></label>
+      <label>가벼운 조명과 물 표현<input type="checkbox" id="hcLite"></label>
+      <label>실시간 그림자<input type="checkbox" id="hcShade"></label>
+      <label>미니맵 갱신<select id="hcMap"></select></label>
+      <label>효과음<input type="checkbox" id="hcSound"></label>
+      <label>FPS 표시<input type="checkbox" id="hcMeter"></label>
+    </div>
+  </div>
+  <div class="hcFoot"><button id="hcReset">권장값</button><button id="hcApply">적용하기</button></div>
+</dialog>
+<output id="hcCounter" hidden></output>

@@ -1,0 +1,71 @@
+/* A shared square, inset slot for every playable item. */
+:root{--block-edge:#232528;--block-panel:#c9c9c3;--block-ink:#282928;--block-bevel:inset 3px 3px #f3f3ed,inset -3px -3px #777973;--block-well:inset 2px 2px #494c4e,inset -2px -2px #f0f1e9;--block-face:inset 2px 2px #d2d4ca,inset -2px -2px #505458;--block-grass:#497036;--block-focus:inset 2px 2px #99c96b,inset -2px -2px #2f4623}
+#hud #kitHud #kitBag,#craftSettings,#hcGarage{background:var(--block-panel);color:var(--block-ink);border:3px solid var(--block-edge);border-radius:0;box-shadow:var(--block-bevel),0 4px #12161b82;font-family:"Malgun Gothic",system-ui,sans-serif;letter-spacing:0;text-shadow:none;backdrop-filter:none}
+#hud #kitHud #kitBag{border-top:3px solid var(--block-edge);padding-inline:clamp(10px,1.5vw,22px)}
+#hud #kitHud #kitBag :is(header,footer,#bagCaption,#kitPage,#gridHeading,#stationTitle,#kitCost,#kitTip,#kitTitle){color:var(--block-ink);text-shadow:none}
+#hud #kitHud #kitBag button,#craftSettings button,#craftSettings select,#hcGarage button,#hcVisit,#hud #kitHud #kitTouch{background:#767a79;color:#fff;border-radius:0;border:2px solid var(--block-edge);box-shadow:var(--block-face);font-family:inherit;text-shadow:1px 1px #24292d;cursor:pointer;letter-spacing:0}
+#hud #kitHud #kitBag #kitClose,#hud #kitHud #kitBag #kitTowns,#hud #kitHud #kitBag #armorSlot{color:#fff;background:#62676a}
+#hud #kitHud #kitBag #bagSources{color:#f3efdf}
+#hud #kitHud #kitBag #craftArea{background:#b5b7b1;box-shadow:inset 2px 2px #777b77,inset -2px -2px white;border-radius:0}
+#hud #kitHud #kitBag #kitPlans button{background:#666a6b;border:0;box-shadow:inset 1px 1px #45484a,inset -1px -1px #ededdf;padding-inline:7px}
+#hud #kitHud #kitBag #kitPlans button b{color:white}
+#hud #kitHud #kitBag #kitPlans button span{color:#efefe9}
+#hud #kitHud #kitBag #kitPlans button.ready span{color:#ccffad}
+#hud #kitHud #kitBag #kitPlans button.ready{background:#485348}
+#hud #kitHud #kitBag #bagBody #kitGrid{grid-template-columns:repeat(8,minmax(0,1fr))!important;grid-template-rows:repeat(4,minmax(0,1fr))!important;gap:2px}
+#hud #kitHud #kitBag #bagBody #kitGrid button{justify-content:center;padding:3px 2px;gap:0;min-width:0;min-height:0}
+#hud #kitHud #kitBag #bagBody #kitGrid button span{font-size:clamp(9px,min(2.1vh,1.26vw),13px)!important;max-width:100%;white-space:normal;word-break:keep-all;overflow-wrap:anywhere;line-height:1.12}
+#hud #kitHud #kitBag #bagBody.survival #kitGrid button span{font-size:clamp(9px,min(1.95vh,1.12vw),12px)!important;padding:0;line-height:1.07;flex:none;letter-spacing:-.03em}
+#hud #kitHud #kitBag #bagBody.survival #kitGrid button svg{height:47%;margin:0 0 2px;min-height:0;flex-shrink:1}
+#hud #kitHud #kitBag #bagBody #kitGrid button{height:100%;overflow:hidden}
+#hud #kitHud #kitBar{gap:2px;padding:3px;background:#23272bcb;box-shadow:0 0 0 2px #161719;box-sizing:border-box;border-radius:0}
+#hud #kitHud #kitBag #kitGrid button,#hud #kitHud #kitBar button,#hud #kitHud #kitBag #kitHand button{background:#828585;color:white;border:0;box-shadow:var(--block-well);border-radius:0;text-shadow:1px 1px #24282b}
+#hud #kitHud #kitBar button{background:#545858cd;box-shadow:inset 2px 2px #a7aaa4,inset -2px -2px #35393b;justify-content:center}
+#hud #kitHud #kitBar button svg{height:66%;width:74%;margin:0;filter:none}
+#hud #kitHud #kitBar button span{position:absolute;bottom:calc(100% + 12px);white-space:nowrap;background:#171923e8;width:max-content;padding:4px 9px;font-size:13px;display:none}
+@media(hover:hover){#hud #kitHud #kitBar button:hover span:not(:empty){display:block}}
+#hud #kitHud #kitBar button[aria-pressed=true],#hud #kitHud #kitBag #kitGrid button[aria-pressed=true]{background:#676e6e;box-shadow:inset 0 0 0 3px #fffdf4,0 0 0 2px #232629;z-index:1}
+#hud #kitHud #kitBar button small,#hud #kitHud #kitBag #kitGrid button small{position:absolute;top:auto;bottom:.13em;right:.37em;font-weight:900;color:#fff;text-shadow:1px 1px #1a1b1b,-1px 0 #2a2a2a;z-index:1}
+#hud #kitHud #kitBag #kitGrid button small{top:.18em;bottom:auto}
+#hud #kitHud #kitBag #kitGrid button svg{height:55%;filter:none;margin:0 0 2px}
+#hud #kitHud #kitBag #kitGrid button span{font-weight:700;color:#fff;line-height:1.2;letter-spacing:0;text-shadow:1px 1px #2a3031}
+#hud #kitHud #kitBar button kbd{color:#e7e9e6;font-size:11px}
+#hud #kitHud #kitBag #kitGrid:after,#hud #kitHud #kitBag #kitPlans:after{background:#353a39;border-radius:0}
+#hud #kitHud #kitBag :is(#planFoot,#shelfTabs,#dropTools) button[aria-pressed=true],#craftSettings .hcPresets [aria-pressed=true],#craftSettings #hcApply,#hcGarage nav [aria-pressed=true]{background:var(--block-grass);color:white;box-shadow:var(--block-focus);border:2px solid #263724}
+#craftSettings::backdrop,#hcGarage::backdrop{background:#0d10169c;backdrop-filter:none}
+#craftSettings .hcTop{padding-block:7px}
+#craftSettings .hcTop h2{font-size:1.28em}
+#craftSettings .hcTabs{gap:3px;background:transparent}
+#craftSettings .hcTabs button{color:white;font-weight:700}
+#craftSettings .hcTabs button[aria-selected=false]{background:#656a6b;color:white}
+#craftSettings .hcTabs [aria-selected=true]{background:#373c40;box-shadow:inset 2px 2px #16181a;border-color:#303233}
+#craftSettings #hcNote{color:#393d3a;font-weight:600}
+#craftSettings label{border-top:1px solid #a1a49e}
+#craftSettings .hcFoot{background:transparent;padding-top:6px}
+#craftSettings :is(button,select):focus-visible,#hcGarage button:focus-visible{outline:2px solid #fff;outline-offset:-4px}
+#craftSettings input{background:#505254;border:2px solid #242527;box-shadow:inset 2px 2px #363a3c;border-radius:0;padding:2px;width:50px;height:27px}
+#craftSettings input:before,#craftSettings input:checked:before{width:20px;height:19px;border-radius:0;background:#e3e4df;box-shadow:var(--block-face)}
+#craftSettings input:checked{background:#528239}
+#craftSettings input:checked:before{transform:translateX(22px)}
+#craftSettings #hcClose,#hcLeave{background:#6a6d6a;color:#fff;border:2px solid #242626;border-radius:0;font-size:16px;width:36px;height:36px;min-height:36px;padding:0}
+#intro.space #hcOpen,.yard #menu #hcPause{border-radius:0;border:2px solid #151717;background:#656a6b;box-shadow:var(--block-face);color:white}
+#intro.space #hcOpen span{color:#e1f2ce}
+#hcVisit{position:fixed;z-index:12;top:max(var(--top,8px),2vh);left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:7px;height:clamp(36px,6vh,50px);font:bold clamp(12px,2.1vh,18px) system-ui;padding:0 13px;background:#474d50;margin:0;touch-action:manipulation;pointer-events:auto}
+#hcVisit svg{width:1.6em}
+#hcVisit kbd{color:#eee;font:inherit;font-size:.84em}
+#hcVisit[hidden],#hcVisit[data-mobile=true] kbd,#hcGarage:not([open]),#craftSettings [hidden]{display:none!important}
+#hcGarage[open]{display:flex;flex-direction:column;gap:10px;width:min(850px,94vw);max-height:91vh;max-height:91dvh;box-sizing:border-box;padding:14px 18px;font:700 clamp(13px,2.35vh,18px)/1.32 system-ui;text-align:left;touch-action:pan-y}
+#hcGarage header{display:flex;gap:14px;align-items:center}
+#hcGarage header strong{font-size:1.32em}
+#hcGarage header span,#hcGarage footer{color:#484c49;font-size:.85em}
+#hcLeave{margin-left:auto}
+#hcGarage nav{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+#hcGarage button{margin:0;min-width:0;font:inherit;min-height:38px;padding:.35em}
+#hcStock{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));min-height:0;overflow-y:auto;gap:4px;overscroll-behavior:contain;touch-action:pan-y;scrollbar-color:#5a5f5b #a2a59f}
+#hcGarage #hcStock button{display:flex;align-items:center;gap:.65em;padding:.47em .6em;background:#565d60;box-shadow:var(--block-well);border:0;text-align:left;min-height:clamp(54px,9vh,76px);touch-action:pan-y}
+#hcStock svg{width:32%;max-height:95%;flex:none}
+#hcStock small{display:block;margin-top:3px;color:#edece2;font-size:.81em}
+@media(hover:hover){#hcGarage #hcStock button:hover,#hcVisit:hover,#craftSettings button:hover,#hud #kitHud #kitBag button:hover:enabled,#hud #kitHud #kitBag #kitGrid button:hover,#hud #kitHud #kitBar button:hover{background:#6d814e;outline:2px solid #f9fbe4;outline-offset:-3px}}
+@media(max-width:720px){#hcGarage[open]{padding:9px;gap:6px}#hcStock{grid-template-columns:repeat(2,minmax(0,1fr))}#hcGarage nav button{font-size:11px}#hcVisit{padding:0 7px;gap:3px;left:42%}}
+@media(max-width:436px){#hcStock small{font-size:10px}#hcVisit{top:12vh;left:52%}}
+@media(max-height:500px){#hcGarage footer{display:none}#hcGarage[open]{gap:5px;padding-block:8px}#hcStock{grid-template-columns:repeat(3,minmax(0,1fr))}#hcStock small{font-size:10px}}

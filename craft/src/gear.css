@@ -1,0 +1,49 @@
+#hcShift,#hcClutch,#hcBox button{touch-action:none;user-select:none;-webkit-user-select:none;font-family:system-ui,sans-serif;letter-spacing:normal}
+#hcShift[hidden],#hcClutch[hidden],#craftParts[hidden]{display:none!important}
+#hcShift{z-index:13;position:fixed;left:65%;bottom:max(4vh,10px);display:flex;align-items:center;justify-content:center;gap:2px;flex-direction:column;
+ width:clamp(54px,10.4vh,76px);height:clamp(54px,10.4vh,76px);border:2px solid #84e7de;background:#0b283eef;color:white;border-radius:18px;
+ box-shadow:0 3px 0 #081b29,0 4px 10px #07162457;font-weight:800;font-size:clamp(12px,2vh,15px);padding:0;cursor:pointer}
+#hcShift svg{width:50%;height:43%}
+#hcShift kbd{position:absolute;right:-9px;top:-7px;color:#153046;background:#ffca4d;font:bold 12px monospace;border-radius:4px;padding:3px 5px}
+#hcShift[data-mobile=true] kbd{display:none}
+#hcShift[data-idle=true]{border-color:#ffca4d}
+#hcClutch #hcBox{position:relative;inset:auto;height:auto;box-sizing:border-box}
+#hcBox header,#hcBox footer{letter-spacing:0;justify-content:center}
+#hcBox footer{display:block}
+#hcClutch{position:fixed;inset:0;display:grid;place-items:center;background:#03121d85;z-index:100;color:white}
+#hcBox{width:min(94vw,438px);max-height:96vh;background:#132f45;border:1px solid #7291a3;border-radius:14px;overflow:hidden;box-shadow:0 6px #051522,0 14px 40px #0006;text-align:center}
+#hcBox header{display:flex;align-items:center;gap:12px;padding:6px 14px 6px 20px;background:#0c2032;font-size:18px}
+#hcClutchLabel{color:#83f6db;font-weight:700;font-size:13px}
+#hcBox button{margin:0;color:white;font-weight:bold;box-shadow:none;cursor:pointer;padding:0}
+#hcBox #hcCancel{width:36px;height:36px;border:none;margin-left:auto;background:#203b50;border-radius:7px;font-size:17px}
+#hcGate{height:clamp(140px,36vh,218px);margin:8px 9px;position:relative;cursor:grab}
+#hcGate svg,#hcGears{position:absolute;inset:0;width:100%;height:100%}
+#hcGears{display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(2,1fr);gap:0}
+#hcBox #hcGears button{justify-self:center;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;width:89%;height:60%;border-radius:8px;
+ background:#253f54;border:1px solid #526a7a;font:750 clamp(12px,2.2vh,16px)/1.2 system-ui;color:#f0f7ff}
+#hcGears button:nth-child(n+5){align-self:end}
+#hcGears b{font:bold clamp(12px,2.6vh,18px)/1.2 monospace;color:#9ad6e4}
+#hcBox #hcGears button[aria-disabled=true]{color:#99acbc;background:#172b3b;border-color:#2f485a}
+#hcGears button[aria-disabled=true] b{color:#788e9d}
+#hcBox #hcGears button[aria-current=true]{background:#12665d;border:2px solid #6be6cf}
+#hcBox #hcGears button.hcPick{color:#071c2c;background:#ffcb4e;border-color:#ffe595}
+#hcGears .hcPick b{color:#071c2c}
+#hcKnob{box-sizing:border-box;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:radial-gradient(circle at 34% 22%,#fff2aa,#ffbd2d 65%,#d7801a);color:#192d40;
+ border-radius:50%;border:3px solid #fff1b0;box-shadow:0 3px 0 #a85818,0 4px 8px #0008;width:clamp(34px,7.5vh,48px);aspect-ratio:1;display:grid;place-content:center;pointer-events:none;font:bold 23px monospace}
+#hcGearInfo{font-size:clamp(12px,2.15vh,15px);font-weight:700;min-height:2.6em;line-height:1.34;padding:5px 14px;color:#a6f7e6;display:grid;align-items:center;word-break:keep-all}
+#hcGearInfo[data-locked=true]{color:#ffce80}
+#hcShiftTip{background:#0d2234;color:#d8e4ed;font-size:clamp(11px,2vh,14px);padding:9px 4px;font-weight:600}
+#hud #kitStation #planFoot #craftParts[aria-pressed=true]{background:#68e2c4;color:#062535;border-color:#68e2c4}
+#hud #kitStation #planFoot #craftParts{white-space:nowrap}
+#hud #kitStation #planFoot.hcParts{display:flex;gap:4px}
+#hud #kitStation #planFoot.hcParts button{padding:0 4px;flex:1;min-width:0;font-size:clamp(10px,1.9vh,15px);white-space:nowrap}
+#hud #kitStation #planFoot.hcParts #craftReady{flex:1.48}
+#hud #kitStation #planFoot.hcParts #craftBatch{flex:1.22}
+@media(min-width:920px) and (min-height:540px) and (min-aspect-ratio:6/5){
+ #hud #kitBag #kitStation #kitPlans.vehiclePlans button{flex-direction:row;align-items:center;justify-content:space-between;gap:.5em;font-size:clamp(12px,2vh,15px);padding:0 .5em}
+ #hud #kitBag #kitStation #kitPlans.vehiclePlans b{flex:none;gap:.32em}
+ #hud #kitBag #kitStation #kitPlans.vehiclePlans button span{font-size:.95em;word-break:keep-all;line-height:1.15;text-align:right;letter-spacing:0}
+}
+#hud #recipes [data-recipe="7"],#hud #recipes [data-recipe="14"],#hud #recipes [data-recipe="17"]{display:none!important}
+@media(max-height:375px){#hcBox header{padding-block:2px}#hcGate{margin-block:3px}#hcGearInfo{padding-block:1px}#hcShiftTip{padding:5px}}
+@media(orientation:portrait){#hcShift{left:calc(50% - 28px);bottom:15vh}}

@@ -1,0 +1,62 @@
+.yard #intro.space:not(.blockLoading){padding:0;inset:0;display:flex;align-items:center;justify-content:center;background:linear-gradient(#15243a19,#0d182438 66%,#0e15255c)}
+.yard #intro.space[hidden],.yard #intro.space article [hidden],#hcLobby [hidden],#netBadge[hidden]{display:none!important}
+.yard #intro.space:not(.blockLoading) article{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(6px,1.6vh,16px);width:min(80vw,57vh,490px);height:auto;margin:0;padding:0;transform:none;position:static}
+.yard #intro.space:not(.blockLoading) article #title{position:static;transform:none;width:min(88vw,100vh,850px);height:auto;margin:0 0 7vh;line-height:0}
+.yard #intro.space article #title svg{filter:drop-shadow(0 4px 0 #141c29) drop-shadow(0 6px 3px #15203072)}
+.yard #intro.space article :is(#play,#multiplayer,#hcOpen,#survival,#creative,#backSolo),#hcLobby button,#menu #roomEnd{
+ display:flex;position:relative;align-items:center;justify-content:center;text-align:center;background:#686c70;box-shadow:inset 3px 3px #babfbc,inset -3px -3px #424548;
+ color:#fff;text-shadow:2px 2px #292d32;border:3px solid #18191c;letter-spacing:0;border-radius:0;padding:0 12px;
+ width:100%;min-width:0;height:clamp(39px,8vh,72px);margin:0;font:800 clamp(16px,3.1vh,26px)/1.1 system-ui,sans-serif;cursor:pointer;transform:none;transition:none}
+.yard #intro.space article :is(#survival,#creative){height:clamp(48px,10vh,88px)}
+.yard #intro.space article :is(#play,#multiplayer,#hcOpen,#survival,#creative,#backSolo):is(:hover,:focus-visible),#hcLobby button:is(:hover,:focus-visible),#hcLobby button.go,#hcLobby button[aria-pressed=true]{background:#4b7739;box-shadow:inset 3px 3px #92c96e,inset -3px -3px #293e22;color:white;transform:none;filter:none}
+.yard #intro.space article button:after,#intro #hcOpen svg,#intro #hcOpen span{display:none!important}
+.yard #intro.space article #hcOpen{margin-top:1.5vh}
+#intro #slotNote{font-size:12px;background:#192432b8;padding:.35em .7em}
+#hcLobby{font:700 clamp(14px,2.3vh,18px)/1.4 system-ui;color:#24262a;background:var(--block-panel);border:3px solid #24252a;border-radius:0;box-shadow:var(--block-bevel);box-sizing:border-box;width:min(570px,94vw);padding:16px 19px;max-height:94vh;max-height:94dvh;overflow:auto;overscroll-behavior:contain;touch-action:pan-y;text-align:left;text-shadow:none}
+#hcLobby::backdrop{background:#10162294}
+#hcLobby header,#hcLobby .row,#known{display:flex;gap:7px;align-items:center}
+#hcLobby header{margin-bottom:13px}
+#hcLobby header strong{font-size:1.3em;margin-right:auto}
+#hcLobby section{position:static;inset:auto;width:100%;height:auto;display:grid;gap:12px}
+#hcLobby header,#hcGarage header{letter-spacing:0;font-size:1em}
+#hcGarage #hcLeave{margin-left:auto}
+#hcLobby::backdrop{backdrop-filter:none}
+.yard #menu[open]{background:var(--block-panel);color:#282929;border-radius:0;border:3px solid #1a1c20;box-shadow:var(--block-bevel);width:min(430px,94vw);box-sizing:border-box;padding:15px;max-height:94vh;overflow:auto}
+.yard #menu[open] h2{color:inherit;margin:6px 0 10px;font-size:18px;overflow-wrap:anywhere;text-shadow:none}
+.yard #menu[open] button:not([hidden]),.yard #menu[open] #roomEnd,.yard #menu[open] #hcPause{display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;min-height:41px;margin:3px;width:46%;background:#666b6b;border:2px solid #202324;border-radius:0;box-shadow:var(--block-face);font:700 15px system-ui;padding:7px;color:#fff;text-shadow:1px 1px #26292c}
+.yard #menu[open] #resume:not([hidden]),.yard #menu[open] button:not([hidden]):hover{background:var(--block-grass);box-shadow:var(--block-focus)}
+.yard #menu[open] small{color:#34383a}
+#hcLobby #netLabel{flex:1}
+.yard #hud.bigMap #chartTools #chartHelp{display:none}
+.yard #hud.bigMap #chartTools #chartClose:not(:hover){color:#fff}
+#hcLobby label{display:grid;gap:5px}
+#hcLobby button,#menu #roomEnd{height:auto;min-height:39px;font:inherit;width:auto;border-width:2px;padding:7px 13px;text-shadow:1px 1px #1c2024;white-space:nowrap}
+#hcLobby #lobbyClose{font-size:19px;padding:0;width:38px}
+#hcLobby #who,#hcLobby #refreshRooms{font-size:.86em;min-height:34px}
+#hcLobby input{font:inherit;font-size:16px;box-sizing:border-box;flex:1;min-width:0;width:100%;background:#26292a;border:2px solid #141516;border-radius:0;box-shadow:inset 2px 2px #18191a,1px 1px #eee;color:white;padding:9px;user-select:text}
+#hcLobby #known{flex-wrap:wrap;font-size:13px}
+#hcLobby #known:empty,#lobbyNote:empty{display:none}
+#hcLobby small{color:#414540;display:block;font-weight:600;word-break:keep-all}
+#hcLobby #roomList{display:grid;gap:4px;padding:6px;background:#454b4d;box-shadow:var(--block-well);min-height:110px;max-height:32vh;overflow:auto;align-content:start}
+#hcLobby #roomList button{width:100%;display:flex;justify-content:space-between;gap:6px;text-align:left;white-space:normal;word-break:break-all}
+#hcLobby #roomList span{padding:11px;color:white;font-size:.95em}
+#hcLobby #roomList small{color:#fff}
+#hcLobby #worlds button,#hcLobby #hostRoom{flex:1}
+#hcLobby #lobbyNote{font-size:.9em;color:#7c230e;margin:10px 0 0}
+#hcLobby[aria-busy=true] button{pointer-events:none;opacity:.72}
+#netBadge{position:fixed;bottom:5px;right:5px;color:#fff;padding:3px 7px;font:700 12px system-ui;background:#13191da8;pointer-events:none;z-index:5}
+#hud.bigMap{background:#121917ad}
+.yard #hud.bigMap #raidMap{box-shadow:0 0 0 4px #cccac1,0 0 0 7px #202326,0 8px 0 6px #1116;outline:none;width:min(90vh,75vw);image-rendering:auto;opacity:1}
+.yard #hud:not(.bigMap) #raidMap{box-shadow:0 0 0 2px #1a1b20;opacity:1}
+.yard #hud.bigMap #chartTools{left:calc(50% + min(45vh,37.5vw) + 17px);width:clamp(58px,min(12vw,15vh),116px);gap:4px;font-size:clamp(12px,1.95vh,17px);background:var(--block-panel);box-shadow:var(--block-bevel);border:3px solid #202223;padding:7px}
+.yard #hud.bigMap #chartTools button{border-radius:0;background:#666b6c;box-shadow:var(--block-face);color:white;border:2px solid #1d2123;min-height:clamp(34px,7.5vh,54px);text-shadow:1px 1px #1e2122}
+.yard #hud.bigMap #chartTools button:disabled{opacity:.58}
+.yard #hud.bigMap #chartTools #chartClose{background:var(--block-grass);box-shadow:var(--block-focus);font-size:1em}
+.yard #hud.bigMap #chartHelp{color:#373939;text-shadow:none;letter-spacing:0;font-size:.82em;padding:4px}
+@media(max-aspect-ratio: 7/5){
+.yard #hud.bigMap #raidMap{width:min(78vh,93vw);top:43%}
+.yard #hud.bigMap #chartTools{display:grid;grid-template-columns:repeat(4,1fr);left:50%;top:calc(43% + min(37.1vh,44.3vw) + 14px);transform:translateX(-50%);width:min(78vh,93vw);padding:4px}
+.yard #hud.bigMap #chartHelp{display:none}
+}
+@media(max-width:500px){#hcLobby{padding:11px}#hcLobby button{padding:5px 7px}#hcLobby #who{font-size:11px}.yard #intro.space:not(.blockLoading) article #title{margin-bottom:6vh}}
+@media(max-height:430px){.yard #intro.space:not(.blockLoading) article #title{margin-bottom:3vh}.yard #intro.space article #hcOpen{margin-top:0}#hcLobby{padding:9px 13px}#hcLobby section{gap:6px}#hcLobby header{margin-bottom:6px}}

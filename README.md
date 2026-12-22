@@ -1,5 +1,7 @@
 # 해온 블럭
 
+**[해온 크래프트](https://aiedue.ddns.net/haeon-craft/)** · [개발 소스와 실행법](craft/README.md) · [조립과 수리](craft/PARTS.md) · [크래프트 Windows 서버팩](https://github.com/y5496694/haeon-block-server/releases/download/craft-v1.1.0/HaeonCraft-Server-Windows-x64.zip)
+
 [웹에서 바로 플레이](https://aiedue.ddns.net/haeon-block/) · [Windows 게임과 개발 키트](https://github.com/y5496694/haeon-block/releases/latest) · [조작법과 물리 규칙](docs/blocks.md) · [AI 에이전트 스킬](.agents/skills/haeon-blocks/SKILL.md)
 
 해온 블럭은 블록을 조립하고 전선을 연결해 자동차, 헬기, 모터보트를 만드는 3D 물리 샌드박스입니다. [해온 네이티브](https://github.com/y5496694/haeon-native) 기반의 C++ 시뮬레이션을 Windows와 WebAssembly에서 함께 실행합니다.

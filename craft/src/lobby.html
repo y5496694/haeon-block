@@ -1,0 +1,25 @@
+<dialog id="hcLobby" data-craft-session="" aria-labelledby="lobbyTitle">
+<header><strong id="lobbyTitle">멀티 플레이</strong><button id="who" hidden></button><button id="lobbyClose" aria-label="닫기">×</button></header>
+<section id="identity" hidden>
+<label>플레이어 이름<input id="nickname" maxlength="12" autocomplete="off" placeholder="이름을 입력하세요"></label>
+<small>이 기기에서 이름별로 UID를 기억해요. 같은 이름을 쓰는 다른 사람과 구분할 수 있어요.</small>
+<div id="known"></div>
+<button class="go" id="login">로그인</button>
+</section>
+<section id="browse" hidden>
+<div class="row"><strong id="netLabel">같은 네트워크의 방</strong><button id="refreshRooms">새로고침</button></div>
+<div id="roomList"></div>
+<div class="row"><input id="joinCode" maxlength="8" autocomplete="off" aria-label="방 코드" placeholder="방 코드 8자리"><button id="joinRoom">입장</button><button class="go" id="newRoom">방 만들기</button></div>
+</section>
+<section id="hosting" hidden>
+<label>방 이름<input id="roomTitle" autocomplete="off" maxlength="24"></label>
+<div class="row" id="worlds"><button id="multiYard">창의 모드</button><button id="multiStory">서바이벌</button></div>
+<div class="row"><button id="openMine">내 맵 불러오기</button><button id="ownSlot" hidden>이 기기의 저장 맵</button><button id="freshWorld" hidden>새 맵으로</button></div>
+<input type="file" id="ownMap" accept=".json,application/json" hidden>
+<small id="mapSource">새 맵으로 시작합니다.</small>
+<small>최대 8명 · 방이 닫히기 전에 방장이 메뉴에서 맵을 저장할 수 있어요.</small>
+<div class="row"><button id="backRooms">목록</button><button class="go" id="hostRoom">방 열기</button></div>
+</section>
+<p id="lobbyNote" role="status"></p>
+</dialog>
+<div id="netBadge" hidden></div>
