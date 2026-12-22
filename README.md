@@ -1,6 +1,6 @@
 # 해온 블럭
 
-**[해온 크래프트](https://aiedue.ddns.net/haeon-craft/)** · [개발 소스와 실행법](craft/README.md) · [조립과 수리](craft/PARTS.md) · [크래프트 Windows 서버팩](https://github.com/y5496694/haeon-block-server/releases/download/craft-v1.1.1/HaeonCraft-Server-Windows-x64.zip)
+**[해온 크래프트](https://aiedue.ddns.net/haeon-craft/)** · [개발 소스와 실행법](craft/README.md) · [조립과 수리](craft/PARTS.md) · [크래프트 Windows 서버팩](https://github.com/y5496694/haeon-block-server/releases/download/craft-v1.2.0/HaeonCraft-Server-Windows-x64.zip)
 
 [웹에서 바로 플레이](https://aiedue.ddns.net/haeon-block/) · [Windows 게임과 개발 키트](https://github.com/y5496694/haeon-block/releases/latest) · [조작법과 물리 규칙](docs/blocks.md) · [AI 에이전트 스킬](.agents/skills/haeon-blocks/SKILL.md)
 

@@ -6,7 +6,7 @@ const screen=(p,id)=>p.screenshot({path:'work/craft-'+label+'-'+id+'.png',scale:
  const pages=[],errors=[];
  let server;
  if(!live){
-    server=require('node:child_process').spawn(pack?path.resolve('work/finalpack/HaeonCraft/HaeonCraft.exe'):'python',pack?[]:['-X','utf8','-I','-B','service.py'],{windowsHide:true,stdio:['ignore','pipe','inherit'],env:{...process.env,...pack?{}:{CRAFT_SITE:path.resolve('site'),CRAFT_LOCAL_TEST:'1'},CRAFT_DB:path.resolve('work/demo.sqlite3'),CRAFT_PORT:8756}});
+    server=require('node:child_process').spawn(pack?path.resolve('work/finalpack/HaeonCraft/HaeonCraft.exe'):'python',pack?[]:['-X','utf8','-I','-B','service.py'],{windowsHide:true,stdio:['ignore','pipe','inherit'],env:{...process.env,...pack?{}:{CRAFT_SITE:path.resolve(process.env.CRAFT_SITE||'site'),CRAFT_LOCAL_TEST:'1'},CRAFT_DB:path.resolve('work/demo.sqlite3'),CRAFT_PORT:8756}});
     await new Promise(r=>server.stdout.once('data',r));
  }
  let first;
@@ -18,6 +18,19 @@ const screen=(p,id)=>p.screenshot({path:'work/craft-'+label+'-'+id+'.png',scale:
     p.on('console',m=>{if(m.type()==='error')console.log(m.text().slice(0,140))});
     p.on('response',async r=>{if(r.url().endsWith('/lobby')){try{let d=await r.json();if(d.error)console.log('api error',d.error);if(d.room)console.log('joined',d.room.mode,d.room.count);if(d.network!==undefined)console.log('net grouping',d.network)}catch{}}});
     await p.addInitScript(()=>{Object.defineProperty(navigator,'deviceMemory',{get:()=>2});WebAssembly.Instance=new Proxy(WebAssembly.Instance,{construct(){throw RangeError('4KB')}})});
+    await p.addInitScript(i=>{
+      if(i===1)window.DecompressionStream=undefined;
+      const get=window.fetch;
+      window.fetch=async function(url,options){
+        const res=await get.call(this,url,options);
+        if(!String(url).endsWith('/lobby'))return res;
+        if(res.headers.get('content-type')==='application/octet-stream')window.binarySeen=true;
+        if(window.dropMap&&JSON.parse(options.body).input?.buttons?.includes('M')){
+            window.dropMap=false;throw new Error('simulated missing reply');
+        }
+        return res;
+      };
+    },i);
     await p.goto(url,{waitUntil:'domcontentloaded'});
     await p.waitForSelector('#multiplayer:visible');
     let eye=await p.evaluate(()=>haeon.stats().eye);
@@ -38,15 +51,19 @@ const screen=(p,id)=>p.screenshot({path:'work/craft-'+label+'-'+id+'.png',scale:
       await screen(other,'lobby');
       await other.locator('#roomList button').filter({hasText:title}).first().tap();
    }else{
-      console.log('join by code');await other.fill('#joinCode',(await a.textContent('#heading')).split(' · ').pop());await other.tap('#joinRoom');
+      console.log('join by code');await other.fill('#joinCode',await a.textContent('#roomParty .roomSummary>div'));await other.tap('#joinRoom');
    }
    for(let p of [a,other])await p.waitForFunction(()=>haeon.stats().players===2);
    console.log('2 players');
    const from=await other.evaluate(()=>haeon.stats().eye);
    await other.keyboard.down('w');await other.waitForTimeout(1400);await other.keyboard.up('w');
    assert.notDeepEqual(from,await other.evaluate(()=>haeon.stats().eye));
+   assert.equal(await a.evaluate(()=>window.binarySeen),true);
+   assert.equal(await other.evaluate(()=>!!window.binarySeen),false);
+   await a.evaluate(()=>window.dropMap=true);
    await a.keyboard.press('m');await a.waitForSelector('#chartTools:visible');await a.waitForTimeout(300);
    console.log('map',await a.evaluate(()=>[raidMap.width,raidMap.height,haeon.stats().blocks.population]));
+   assert.equal(await a.evaluate(()=>window.dropMap),false);
    await screen(a,'map');await a.tap('#chartPlus');await a.waitForTimeout(350);await screen(a,'zoom');
    await a.tap('#chartClose');await a.waitForSelector('#chartTools',{state:'hidden'});
    await a.tap('#hcVisit');await a.waitForSelector('#hcGarage[open]');await screen(a,'garage');
@@ -58,7 +75,8 @@ const screen=(p,id)=>p.screenshot({path:'work/craft-'+label+'-'+id+'.png',scale:
    await other.locator('#roomList button').filter({hasText:title}).first().tap();
    await other.waitForFunction(()=>haeon.stats().players===2);
    console.log('rejoin position',await other.evaluate(()=>haeon.stats().eye));
-   await a.tap('#pause');await screen(a,'net-menu');let download=a.waitForEvent('download');await a.tap('#save');
+   await a.tap('#pause');await a.waitForFunction(()=>document.querySelector('#roomParty').textContent.includes('방장'));
+   await screen(a,'net-menu');let download=a.waitForEvent('download');await a.tap('#save');
    await (await download).saveAs('work/multi-save.json');
    const close=async p=>{
      await p.tap('#pause');await p.tap('#roomEnd');await p.tap('#hcYes');await p.waitForSelector('#multiplayer:visible');

@@ -90,7 +90,7 @@
     };
     // Peaceful NPCs share guard hit geometry and armour but never count
     // towards castle kills, raid objectives, or wave replacement.
-    enum {Shopkeeper,Escort,Villager,Patrol,Responder,Hunter,PoliceCar,PoliceHeli,CivilCar,Motorist,Pirate};
+    enum {Shopkeeper,Escort,Villager,Patrol,Responder,Hunter,PoliceCar,PoliceHeli,CivilCar,Motorist,Pirate,CivilHeli,CivilSub,CivilRail};
     struct Citizen: Guard {
         int job=Shopkeeper,style=-1,persona=0,dir=1,restock=0;
         int respawn=0,provoked=0,anger=0;

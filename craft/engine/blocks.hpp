@@ -3093,7 +3093,7 @@ struct BlockYard {
                 return;
             }
             alignHeld(w, v);
-        } else if ((item() == Hammer||placing()||hammerReady()) && driver < 0 && !wiring && source < 0 && !dismantle &&
+        } else if ((item() == Hammer||placing()||hammerReady()) && driver < 0 && !w.state.yes("space") && !wiring && source < 0 && !dismantle &&
                    !palette && (live(aim)||voyage.aimType||v.y < -.01f)) {
             // The hammer guide is not a world part. It cannot be hit, powered, saved or counted.
             showPlan = true;
@@ -3429,7 +3429,6 @@ struct BlockYard {
             w.player.velocity = {};
         } else {
             require(live(driver), "탑승 중이 아닙니다");
-            require(voyage.active||!w.state.yes("space"),"우주에서는 F로 착륙장에 귀환하세요");
             leaveMount(w);
             auto& b = parts[driver];
             auto test = w.player;
@@ -3443,12 +3442,14 @@ struct BlockYard {
                     helicopter |= spaceCore(p.type) || p.type==Airfoil || p.type == Skids || p.type == Rotor || p.type == Propeller;
                     clearance = std::min(clearance, p.p.y - road(p.p));
                 }
-            if (helicopter && clearance > .05f) {
+            if (orbitCore(driver,g)>=0 || (helicopter && clearance > .05f)) {
                 test.feet = b.p + up * (b.spec().h + .001f);
                 for (int j = 0; j < size(); ++j)
                     if (j != driver && live(j))
                         require(!playerInside(parts[j], test), "조종대 위에 서 있을 공간이 부족합니다");
                 standingSeat = standingBlock = driver;
+                inheritedMotion={};
+                releaseMove=releaseJump=true;
                 if (b.on) b.hoverHeight = b.p.y;
                 w.player.feet = test.feet;
                 w.player.velocity = knock = {};
@@ -3608,7 +3609,7 @@ struct BlockYard {
         s["gearManual"]=c.manual;
         s["gearName"]=gearNames[c.gear];
         bool aircraft = c.aircraft()||c.wing>=0;
-        flightInfo(w,c);
+        flightInfo(w,c,g);
         int axles = 0, contacts = 0, hulls = 0, subs=0, installedMotors = 0, installedRotors = 0, failedCount=0;
         float support = 0;
         float altitude = live(seatId) ? parts[seatId].p.y : 0;
@@ -3655,7 +3656,7 @@ struct BlockYard {
         s["boat"] = live(hull);
         s["afloat"] = live(hull) && afloat(parts[hull].p) && parts[hull].p.y <= water.y;
         s["aircraft"] = aircraft;
-        if(!s.yes("jetFlight"))s["altitude"] = altitude;
+        if(!s.yes("jetFlight")&&!s.yes("space"))s["altitude"] = altitude;
         s["climb"] = live(seatId) ? parts[seatId].v.y : 0;
         s["rpm"] = aircraft && live(blade) ? parts[blade].rpm * 267.f : 0;
         s["groundedWheels"] = contacts;
@@ -3752,6 +3753,16 @@ struct BlockYard {
         s["below"] = below;
         s["hoverActive"] = live(seatId) && parts[seatId].on && parts[seatId].hoverHeight >= 0;
         s["hoverHeight"] = live(seatId) ? parts[seatId].hoverHeight : -1;
+        if(driver<0&&s.yes("space")&&live(standingBlock)){
+            control=-1;
+            float nearest=81.f;
+            for(int j=0;j<size();++j)if(seating(j)&&g.same(standingBlock,j)&&!reservedSeats.contains(j)){
+                float score=(parts[j].p-w.player.feet).sq();
+                if(score>=81.f)continue;
+                if(parts[j].type==Control)score-=100.f;
+                if(score<nearest){nearest=score;control=j;}
+            }
+        }
         s["canEnter"] = live(control) && (parts[control].p - w.player.feet).len() < 9.f;
         s["control"] = name(control);
         s["running"] = live(seatId) && parts[seatId].on;
@@ -3821,7 +3832,7 @@ struct BlockYard {
         if(live(driver)&&!passenger()&&c.gear==Neutral){
             s["driveMode"]="idle";s["driveStatus"]="중립";s["driveExtra"]=c.gears==1?"부품 · 배선 확인":"기어 선택";
         }
-        s["canVisit"]=!voyage.active&&driver<0&&grip<0&&rowing<0&&!palette&&!bagOpen&&!bigMap&&!quests.open&&!armed();
+        s["canVisit"]=!voyage.active&&!s.yes("space")&&driver<0&&grip<0&&rowing<0&&!palette&&!bagOpen&&!bigMap&&!quests.open&&!armed();
         bool waterDrag=false;
         if(live(driver)&&c.gear==RoadGear){
             for(int i:c.axles)if(wheelImmersion(parts[i])>.15f){waterDrag=true;break;}
@@ -4095,7 +4106,7 @@ struct BlockYard {
     }
 #include "block_garage.inl"
     void controls(World& w, const Input& in) {
-        if(!voyage.active)for(auto& cmd:in.buttons)
+        if(!voyage.active&&!w.state.yes("space"))for(auto& cmd:in.buttons)
             if(cmd.size()==5&&cmd.compare(0,4,"Demo")==0&&cmd[4]>='A'&&cmd[4]<='Z'){
                 visitVehicle(w,cmd[4]-'A');return;
             }
@@ -4447,6 +4458,10 @@ struct BlockYard {
                 return;
             }
             int control = index(w.state.str("control"));
+            if(w.state.yes("space")&&live(standingBlock)&&live(control)){
+                auto group=groups();
+                if(group.same(standingBlock,control)){seat(w,control,true);return;}
+            }
             if (live(aim) && parts[aim].port() && parts[aim].type != Control &&
                 !((parts[aim].type == Wheels || parts[aim].type>=DriveTyre || railDrive(parts[aim].type) || poweredHull(parts[aim].type)) && live(control) &&
                   groups().same(aim, control))) {
@@ -4651,7 +4666,11 @@ struct BlockYard {
             shoreStep(w,desired,in,count,terrainEnd);
             bool supported = h.grounded;
             float fall = -h.velocity.y;
-            bool jumping = takeOff(w,in);
+            // Orbital navigation moves virtually. Keep boots in the local frame
+            // even when the craft has flown beyond the creative yard bounds.
+            int tether=orbitCore(standingBlock,oldSupply);
+            int lastDeck=standingBlock;
+            bool jumping = tether<0&&takeOff(w,in);
             if (h.grounded) inheritedMotion = {};
             bool followGround=h.grounded&&!jumping&&!swimming&&!live(standingBlock)&&knock.sq()<.1f;
             if(followGround)walkTerrace(w,desired*dt,count,terrainEnd);
@@ -4690,8 +4709,25 @@ struct BlockYard {
             followTerrace(h.feet.y-beforeMove.y,followGround&&h.grounded);
             bodies.resize(count);
             knock *= h.grounded ? .84f : .975f;
-            h.feet.x = std::clamp(h.feet.x, -extent, extent);
-            h.feet.z = std::clamp(h.feet.z, -extent, extent);
+            if(tether>=0){
+                // Step down to a lower connected panel, or stop at the edge.
+                int next=-1;
+                float top=-1e9f;
+                for(int j=0;j<size();++j)if(live(j)&&oldSupply.same(j,tether)){
+                    const Part& deck=parts[j];
+                    V local=deck.q().inverse()*(h.feet-deck.p),half=deck.half();
+                    float y=deck.p.y+deck.spec().h;
+                    if(fabsf(local.x)>half.x+.01f||fabsf(local.z)>half.z+.01f||
+                       y>h.feet.y+.11f||y<beforeMove.y-2.4f||y<=top)continue;
+                    next=j;top=y;
+                }
+                if(next<0){h.feet=beforeMove;standingBlock=lastDeck;}
+                else {h.feet.y=top;standingBlock=next;}
+                h.grounded=true;h.velocity=knock=inheritedMotion={};
+            }else{
+                h.feet.x = std::clamp(h.feet.x, -extent, extent);
+                h.feet.z = std::clamp(h.feet.z, -extent, extent);
+            }
             if (h.feet.y < (terrainEnabled()?Voyage::base*2.f-3:-6.f)) {
                 incomingHits = {};
                 if (voyage.active) respawnAfterDefeat(w);

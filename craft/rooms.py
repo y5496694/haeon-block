@@ -46,6 +46,28 @@ def login(data):
         sessions[token]=[uid,name,now()]
         return dict(name=name,uid=uid,token=token,profiles=[dict(name=n,uid=u) for n,u in rows])
 
+# One bounded watchdog across all workers. Never wait behind the room
+# lock held by the very request that may be stuck in a pipe read.
+pending={}
+watcher=None
+def watch():
+    while True:
+        time.sleep(.4)
+        with lock:
+            expired=[p for p,deadline in pending.items() if now()>deadline]
+            for child in expired:
+                pending.pop(child,None)
+                try:child.kill()
+                except OSError:pass
+
+def arm(child):
+    global watcher
+    with lock:
+        if watcher is None:
+            watcher=threading.Thread(target=watch,daemon=True)
+            watcher.start()
+        pending[child]=now()+12
+
 class Player:
     def __init__(self,name):
         self.name=name
@@ -60,7 +82,8 @@ class Player:
         frame=controls(msg,self.seq)
         self.seq=frame['seq']
         self.held={k:v for k,v in frame.items() if k not in ('use','buttons','wheel','hover','trade','bagStamp')}
-        if frame.get('use') or frame.get('buttons') or frame.get('wheel'):self.edges.append(frame)
+        if frame.get('use') or frame.get('buttons') or frame.get('wheel') or 'trade' in frame:
+            self.edges.append(frame)
     def input(self):
         if now()-self.last>1:
             self.edges.clear()
@@ -85,9 +108,7 @@ class Room:
         self.tick=now()
     def call(self,command):
         child=self.child
-        timer=threading.Timer(12,child.kill)
-        timer.daemon=True
-        timer.start()
+        arm(child)
         try:
             child.stdin.write((encode(command)+'\n').encode())
             child.stdin.flush()
@@ -97,7 +118,8 @@ class Room:
         except (OSError,ValueError) as e:
             self.close()
             raise Problem("현재 맵을 열 수 없습니다. 저장 파일과 게임 버전을 확인하세요.") from e
-        finally:timer.cancel()
+        finally:
+            with lock:pending.pop(child,None)
     def close(self):
         self.closed=True
         if self.child:
@@ -133,23 +155,29 @@ class Room:
                 return dict(done=True)
             if not joining:p.queue(data.get('input',{}))
             # Coalesce polls in a single 60 Hz timeline, preserving click order.
-            elapsed=now()-self.tick
+            current=now()
+            elapsed=current-self.tick
             if elapsed<.045 and not joining:
                 world=self.world
                 if data.get('frame')==world['frame']:return dict(wait=True)
             else:
-                frames=max(1,min(6,int(elapsed*60)))
-                self.tick=max(self.tick+frames/60,now()-.045)
+                # Keep the fractional remainder. A congested tablet may poll only
+                # 4-8 times/s. Cap catch-up to avoid simulating a sleeping tab.
+                frames=max(1,min(18,int(elapsed*60)))
+                self.tick=min(current,max(self.tick+frames/60,current-1/60))
                 commands={u:x.input() for u,x in self.members.items()}
                 world=self.world=self.cache.unpack(self.call(dict(players=commands,frames=frames,shareAssemblies=True)))
             view=world["views"][uid]
             base=p.sent if p.sent and p.sent['frame']==data.get('frame') else None
-            reply=changes(base,view,sparse=True)
+            reply=changes(base,view,sparse=True,compact=data.get('v')==2)
             reply['view']['sounds']=view['sounds']
             p.sent=view
             zone=world['players'][uid]['planet']
             players={u:{**v,'name':self.members[u].name} for u,v in world['players'].items() if u in self.members and v['planet']==zone}
             reply.update(players=players,revision=self.revision,id=uid,zone=zone)
+            if data.get("roster") is True:
+                reply["roster"]=[[u,self.members[u].name,entry['planet'],u==self.uid]
+                                 for u,entry in world['players'].items() if u in self.members]
             if joining:reply.update(sid=p.sid,room=self.summary(),host=uid==self.uid)
             self.starting=False
             return reply
@@ -177,7 +205,7 @@ def handle(data,network):
         if not network:
             raise Problem("접속망을 확인할 수 없습니다. 같은 Wi-Fi에 연결한 뒤 다시 시도하세요.")
         if action=="list":
-            show=[r.summary() for r in rooms.values() if not r.closed and not r.starting and network==r.network]
+            show=[dict(r.summary(),mine=uid in r.members) for r in rooms.values() if not r.closed and not r.starting and network==r.network]
             return dict(rooms=show,network=True)
         if action=="create":
             mode=data.get('mode')

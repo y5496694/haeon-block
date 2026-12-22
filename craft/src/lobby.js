@@ -4,6 +4,31 @@ const multiplayer=(()=>{
     let user,device,room,sid,mode='Yard',source=null,started=false,owner=false;
     let busy=false,waiting=false,lastPoll=0,sequence=0,failed=0,stopped=false;
     const edges=[];
+    let retry=null,retryAfter=0,latency=0,rosterAt=-Infinity,zip=typeof DecompressionStream==='function';
+    const party=document.createElement('div');
+    party.id='roomParty';party.hidden=true;party.setAttribute('aria-label','멀티 플레이 정보');
+    const here=document.createElement('div'),names=document.createElement('div'),invite=document.createElement('button');
+    const summary=document.createElement('div'),again=document.createElement('button');
+    summary.className='roomSummary';invite.type=again.type='button';again.hidden=true;
+    invite.textContent='방 코드 복사';again.textContent='다시 연결';
+    summary.append(here,invite,again);party.append(summary,names);
+    $('heading').after(party);
+    invite.onclick=async()=>{
+        try{await navigator.clipboard.writeText(room.code);invite.textContent='복사 완료'}
+        catch{
+            const range=document.createRange(),sel=getSelection();
+            range.selectNodeContents(here);sel.removeAllRanges();sel.addRange(range);
+            invite.textContent=document.execCommand('copy')?'복사 완료':'길게 눌러 복사';
+        }
+        setTimeout(()=>invite.textContent='방 코드 복사',2200);
+    };
+    function roster(rows){
+        if(!rows)return;
+        const zones=['테라','아우룸','비올라','니발리스','새별항','금환시','자운항','은설시'];
+        const lines=rows.map(([uid,name,z,host])=>tag(name,uid)+(uid===user.uid?' · 나':'')+(host?' · 방장':'')+
+            '   '+(mode==='Story'?zones[z]:'창의 모드')).join('\n');
+        if(names.textContent!==lines)names.textContent=lines;
+    }
     const tag=(n,id)=>n+' #'+id.slice(-5).toUpperCase();
     function show(id){
         for(const key of ['identity','browse','hosting'])$(key).hidden=key!==id;
@@ -16,9 +41,13 @@ const multiplayer=(()=>{
         try{
             const response=await fetch('./api/lobby',{method:'POST',credentials:'omit',keepalive,signal:abort.signal,
                 headers:{'Content-Type':'text/plain;charset=UTF-8'},
-                body:JSON.stringify({action,token:user?.token,code:room?.code,sid,...data})});
+                body:JSON.stringify({action,v:2,zip,token:user?.token,code:room?.code,sid,...data})});
             if(!response.ok)throw Error('서버에 연결하지 못했습니다.');
-            const answer=await response.json();
+            let answer;
+            if(response.headers.get('content-type')?.includes('application/octet-stream')){
+                try{answer=await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).json()}
+                catch{zip=false;throw Error('압축을 끄고 다시 연결합니다.')}
+            }else answer=await response.json();
             if(answer.error)throw Error(answer.error);
             return answer;
         }finally{clearTimeout(timer)}
@@ -54,9 +83,13 @@ const multiplayer=(()=>{
         }
         $('nickname').focus();
     }
-    async function list(){
-        show('browse');
+    async function list(auto=false){
+        if(!auto)show('browse');
         const data=await request('list'),box=$('roomList');
+        if(!panel.open||$('browse').hidden)return;
+        const signature=JSON.stringify(data.rooms);
+        if(auto&&(busy||box.contains(document.activeElement)||signature===box.dataset.rooms))return;
+        box.dataset.rooms=signature;
         $('netLabel').textContent=data.network?'같은 네트워크의 방':'최근에 입장한 방';
         box.replaceChildren();
         for(const r of data.rooms){
@@ -64,6 +97,9 @@ const multiplayer=(()=>{
             b.textContent=r.title;
             info.textContent=[modeName(r.mode),r.owner,r.count+'/'+r.limit].join(' · ');
             b.append(info);b.onclick=task(()=>join(r.code));box.append(b);
+            b.disabled=r.count>=r.limit&&!r.mine;
+            if(b.disabled)info.textContent+=' · 만원';
+            if(r.mine)info.textContent+=' · 다시 입장';
         }
         if(!data.rooms.length){
             const label=document.createElement('span');
@@ -87,7 +123,15 @@ const multiplayer=(()=>{
     $('who').onclick=chooseName;
     $('login').onclick=task(()=>signIn($('nickname').value));
     $('nickname').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)$('login').click()};
-    $('refreshRooms').onclick=$('backRooms').onclick=task(list);
+    $('refreshRooms').onclick=$('backRooms').onclick=task(()=>list());
+    let refreshing=false;
+    setInterval(async()=>{
+        if(!panel.open||$('browse').hidden||document.hidden||busy||refreshing)return;
+        refreshing=true;
+        try{await list(true)}catch{}finally{refreshing=false}
+    },5000);
+    $('roomTitle').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)$('hostRoom').click()};
+    $('joinCode').oninput=e=>{if(!e.isComposing)e.target.value=e.target.value.toUpperCase().replace(/[\s-]/g,'').slice(0,8)};
     $('newRoom').onclick=()=>{show('hosting');$('roomTitle').value=user.name+'의 월드';pick('Yard')};
     $('multiYard').onclick=()=>pick('Yard');$('multiStory').onclick=()=>pick('Story');
     $('freshWorld').onclick=()=>pick(mode);
@@ -103,8 +147,12 @@ const multiplayer=(()=>{
             pick(savedMode,s,file.name);note.textContent='';
         }catch{note.textContent='해온 크래프트에서 저장한 5MB 이하의 맵 파일을 선택하세요.'}
     };
-    $('joinRoom').onclick=task(()=>join($('joinCode').value.trim().toUpperCase()));
-    $('joinCode').onkeydown=e=>{if(e.key==='Enter')$('joinRoom').click()};
+    $('joinRoom').onclick=task(()=>{
+        const code=$('joinCode').value.trim().toUpperCase();
+        if(!/^[A-F0-9]{8}$/.test(code))throw Error('방 코드 8자리를 확인하세요.');
+        return join(code);
+    });
+    $('joinCode').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)$('joinRoom').click()};
     $('hostRoom').onclick=task(async()=>{
         const data=await request('create',{mode,title:$('roomTitle').value,snapshot:source});
         begin(data);
@@ -116,14 +164,36 @@ const multiplayer=(()=>{
             if(packet?.view.frame!==data.base){packet=null;return}
             const prior=packet.view,delta=data.view;
             data.view={...prior,...delta,state:{...prior.state,...delta.state},blocks:{...prior.blocks,...delta.blocks}};
-            if(data.partUpdates)for(const [i,part] of data.partUpdates)data.view.blocks.parts[i]=part;
+            for(const [group,keys] of Object.entries(data.removed||{}))
+                for(const key of keys)delete data.view[group][key];
+            for(const [field,changes] of Object.entries(data.rows||{})){
+                const rows=data.view.blocks[field]=prior.blocks[field].slice();
+                for(const [i,fields,removed] of changes){
+                    const record=rows[i]={...rows[i],...fields};
+                    if(removed)for(const key of removed)delete record[key];
+                }
+            }
+            if(data.fauna){
+                const list=data.view.blocks.wildlife=prior.blocks.wildlife.slice();
+                for(const [i,row] of data.fauna)list[i]=row;
+            }
+            if(data.partUpdates){
+                const rows=data.view.blocks.parts=prior.blocks.parts.slice();
+                for(const [i,part] of data.partUpdates)rows[i]=part;
+            }
         }
-        packet=data;
+        if(data.roster)roster(data.roster);
+        else if(!paused&&Object.keys(data.players).length!==Object.keys(packet?.players||{}).length)
+            roster(Object.entries(data.players).map(([uid,p])=>[uid,p.name,p.planet,owner&&uid===user.uid]));
+        // Only the reconstructed snapshot crosses the JS/WASM boundary.
+        const {view,id,zone,revision,players}=data;
+        const next={view,id,zone,revision,players};
         const before=[...look];
-        const adjusted=run({op:'replica',id:user.uid,packet:data});
+        const adjusted=run({op:'replica',id:user.uid,packet:next});
+        packet=next;
         if(!started||adjusted[0]!==before[0]||adjusted[1]!==before[1])look=adjusted;
         const count=data.view.state.population;
-        const status=room.title+' · '+count+'/'+room.limit;
+        const status=room.title+' · '+count+'/'+room.limit+(latency?' · '+Math.round(latency/10)*10+' ms':'');
         if(badge.textContent!==status)badge.textContent=status;
     }
     function begin(data){
@@ -142,7 +212,9 @@ const multiplayer=(()=>{
             $('returnSolo').after(end);
         }
         document.title='해온 크래프트 · '+room.title;
-        $('heading').textContent=room.title+' · '+room.code;
+        $('heading').textContent=room.title+' · '+modeName(mode);
+        here.textContent=room.code;party.hidden=false;
+        roster(Object.entries(data.players).map(([uid,p])=>[uid,p.name,p.planet,owner&&uid===user.uid]));
         resize();hc.reset();if(!touch)grab();audioStart().catch(console.warn);
         last=performance.now();requestAnimationFrame(loop);
     }
@@ -164,21 +236,44 @@ const multiplayer=(()=>{
         location.reload();
     }
     window.addEventListener('pagehide',()=>{if(online&&!stopped)request('leave',{},true).catch(()=>{})});
+    again.onclick=async()=>{
+        if(!stopped||again.disabled)return;
+        again.disabled=true;
+        try{
+            const resumed=await request('join',{code:room.code,roster:true});
+            sid=resumed.sid;packet=null;started=false;apply(resumed);started=true;
+            stopped=false;retry=null;retryAfter=failed=sequence=0;edges.length=0;
+            again.hidden=true;$('heading').textContent=room.title+' · '+modeName(mode);
+        }catch(e){$('heading').textContent=e.message}
+        finally{again.disabled=false}
+    };
     function poll(now,input){
         if(stopped)return;
-        if(input&&(input.buttons?.length||input.wheel||input.use)&&edges.length<20)edges.push({...input,look:[...look]});
-        if(waiting||now-lastPoll<(paused?340:58))return;
+        if(input&&(input.buttons?.length||input.wheel||input.use||input.trade)&&edges.length<20)edges.push({...input,look:[...look]});
+        if(waiting||now<retryAfter||now-lastPoll<(paused?200:edges.length?23:hc.settings.Lite?66:48))return;
         if(paused)edges.length=0;
         waiting=true;lastPoll=now;
-        const msg={...(edges.shift()||input||{}),aspect:Math.max(.4,Math.min(3,innerWidth/innerHeight)),seq:++sequence};
+        const msg=retry||{...(edges.shift()||input||{}),aspect:Math.max(.4,Math.min(3,innerWidth/innerHeight)),seq:++sequence};
         if(msg.buttons)msg.buttons=msg.buttons.slice(0,16);
         if(msg.wheel)msg.wheel=Math.max(-8,Math.min(8,msg.wheel));
-        request('step',{frame:packet?.view.frame,input:msg}).then(data=>{
-            if(!stopped){apply(data);failed=0}
+        const start=performance.now(),roster=paused&&now-rosterAt>850;
+        request('step',{frame:packet?.view.frame,input:msg,roster}).then(data=>{
+            if(stopped)return;
+            retry=null;failed=0;
+            const elapsed=performance.now()-start;
+            latency=latency?latency*.78+elapsed*.22:elapsed;
+            if(data.roster)rosterAt=now;
+            try{apply(data)}catch(e){packet=null;throw e}
         }).catch(e=>{
-            failed++;badge.textContent='재연결 중 · '+e.message;
-            if(failed>=5||/종료|입장|찾을 수/.test(e.message)){
-                stopped=true;if(!paused)toggle();$('heading').textContent='연결이 끊겼습니다 · 방 나가기를 눌러 주세요.';
+            if(stopped)return;
+            // Duplicate sequence numbers are ignored on the server. Resend
+            // only discrete actions, never stale continuous movement.
+            if(!paused&&(msg.use||msg.buttons?.length||msg.wheel||msg.trade))retry=msg;
+            failed++;retryAfter=performance.now()+Math.min(2200,160*2**(failed-1));
+            badge.textContent='재연결 중 · '+failed+'회';
+            if(failed>=5||/종료|입장|찾을 수|만료/.test(e.message)){
+                stopped=true;if(!paused)toggle();again.hidden=false;
+                $('heading').textContent='연결이 끊겼습니다 · '+e.message;
             }
         }).finally(()=>waiting=false);
     }

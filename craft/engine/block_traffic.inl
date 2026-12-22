@@ -1,9 +1,10 @@
 // A driver and the occupied patrol vehicle are one replicated actor.
 // The unit is support for the officers on foot, never a second raid.
 static bool patrolVehicle(const Citizen& v){return v.job==PoliceCar||v.job==PoliceHeli;}
-static bool traffic(const Citizen& v){return patrolVehicle(v)||v.job==CivilCar;}
+#include "block_fleet.inl"
+static bool traffic(const Citizen& v){return patrolVehicle(v)||v.job==CivilCar||serviceLine(v);}
 static V cabHalf(const Citizen& v){
-    return v.job==PoliceHeli?V{1.8f,1.65f,2.92f}:V{1.34f,1.28f,2.39f};
+    return helicopter(v)?V{2.f,2.1f,3.f}:V{2.f,1.48f,3.f};
 }
 static float cabinRay(const Citizen& v,V from,V dir,float limit){
     Q turn=Q::axis(up,-v.yaw*rad);
@@ -31,6 +32,11 @@ static float trafficPhase(const Citizen& v){
     return v.job==CivilCar?49.f+98.f*v.persona:v.job==PoliceCar?49.f:0.f;
 }
 void addTraffic(V center){
+    if(!voyage.orbital&&center.y==6.f){
+        V track=townLineStart(center);
+        addLine(CivilRail,track+V{0,.32f,36},track);
+        addLine(CivilHeli,center+V{-26,0,0},center);
+    }
     for(int n=1;n<=3;++n){
         string key="towncar/"+std::to_string(n)+"/"+citizenKey(center);
         if(townsfolk.contains(key))continue;
@@ -87,6 +93,7 @@ bool streetClear(const Citizen& v,V p,V direction,float next,World& w)const{
     return true;
 }
 void driveTraffic(World& w,Citizen& v){
+    if(serviceLine(v)){driveLine(v);return;}
     bool air=v.job==PoliceHeli;
     World* foe=patrolVehicle(v)&&v.alert?(fight?fight->owner(v.foe):&w):nullptr;
     if(foe&&(!foe->yard->tale.stars||foe->state.yes("space")||flat(foe->player.feet-v.end).sq()>103*103))foe=nullptr;

@@ -2,7 +2,7 @@
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
-import re, json, secrets, os, sys, threading, ipaddress
+import gzip, re, json, secrets, os, sys, threading, ipaddress
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 import rooms
 
@@ -18,10 +18,13 @@ class Handler(BaseHTTPRequestHandler):
         if LAN and not ipaddress.ip_address(self.client_address[0]).is_private:return
         self.connection.settimeout(20)
         super().handle()
-    def reply(self,data,cache="no-store"):
+    def reply(self,data,cache="no-store",compress=False):
         body=rooms.encode(data).encode()
+        # Explicit binary transport survives a tunnel without Content-Encoding.
+        zipped=compress and len(body)>1250
+        if zipped:body=gzip.compress(body,compresslevel=1)
         self.send_response(200)
-        self.send_header('Content-Type','application/json; charset=utf-8')
+        self.send_header('Content-Type','application/octet-stream' if zipped else 'application/json; charset=utf-8')
         self.send_header('Cache-Control',cache)
         self.send_header('Access-Control-Allow-Origin','*')
         self.send_header('X-Content-Type-Options','nosniff')
@@ -33,18 +36,21 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if urlsplit(self.path).path not in ('/haeon-craft/api/lobby','/api/lobby'):
             return self.send_error(404)
+        compress=False
         try:
             size=int(self.headers.get('Content-Length',0))
             if not 0<size<=5*1024*1024:raise rooms.Problem('맵 파일은 5MB 이내로 준비해 주세요.')
             self.connection.settimeout(16)
             net=self.headers.get("X-Narae-Network","")
             if LOCAL or PORT!=8745 and os.environ.get("CRAFT_LOCAL_TEST"):net='local'
-            result=rooms.handle(json.loads(self.rfile.read(size)),net)
+            message=json.loads(self.rfile.read(size))
+            compress=isinstance(message,dict) and message.get('zip') is True and message.get('v')==2
+            result=rooms.handle(message,net)
         except rooms.Problem as e:result=dict(error=str(e))
         except Exception as e:
             print('Lobby error',type(e).__name__,flush=True)
             result=dict(error='요청을 처리하지 못했습니다.')
-        self.reply(result)
+        self.reply(result,compress=compress)
     def do_GET(self):
         path=urlsplit(self.path).path.removeprefix('/haeon-craft/')
         if path in ('','/','/haeon-craft'):name='index.html'

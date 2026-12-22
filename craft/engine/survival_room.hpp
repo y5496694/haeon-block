@@ -205,7 +205,8 @@ class SurvivalRoom {
         if(!site.live(id))return false;
         auto base=[&](int i){
             int t=site.parts[i].type;
-            return Y::vehicleBase(t)||t==Y::Locomotive||t==Y::Rowboat;
+            return Y::vehicleBase(t)||Y::tyre(t)||Y::railDrive(t)||Y::spaceCore(t)||
+                   t==Y::FloatPod||t==Y::Rotor||t==Y::Airfoil||t==Y::Rowboat;
         };
         if(base(id))return true;
         if(site.bonds.empty())return false;
@@ -353,7 +354,8 @@ class SurvivalRoom {
         w.spawn=y.homePoint; w.player.feet=w.spawn; w.player.velocity={};
         w.player.grounded=false;
         if(!planet){
-            reclaim(w,destination,home.str("driver"));
+            if(!reclaim(w,destination,home.str("driver"))&&home.str("driver").empty())
+                w.player.feet=vec(home.at("at"),w.spawn);
             w.look(home.at("look"));
         }
         y.voyage.planet=planet%4;y.voyage.orbital=planet>=4;
@@ -586,7 +588,7 @@ public:
         auto& users=request.at("players");
         require(users.object()&&users.size()<=12,"Invalid party size");
         connect(users);
-        for(int n=0;n<std::clamp(request.integer("frames",3),0,6);++n){
+        for(int n=0;n<std::clamp(request.integer("frames",3),0,18);++n){
             ++frame;
             if(frame%60==0)std::erase_if(protectedHelms,[&](const auto& row){return row.second<=frame;});
             std::map<int,Party> groups;

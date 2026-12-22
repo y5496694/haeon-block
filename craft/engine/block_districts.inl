@@ -55,6 +55,18 @@ void buildCity(Key tile,Chunk& c){
                 else if(d==25&&lane%5==1)set(2,Marker);
                 continue;
             }
+            // Two clear columns make a four-metre right of way. This also
+            // moves the crossing lamps out of the train's swept volume.
+            // Ground platforms leave room to board from the side at both
+            // termini. Keep the approach open for rotor blades as well.
+            if(((a==12||a==15)&&abs(abs(b)-18)<=2)||(a>=-16&&a<=-10&&abs(b)<=3)){
+                set(2,a<0?(abs(a+13)==2||abs(b)==2?Marker:Pavement):abs(b)==18?Lamp:Pavement);
+                continue;
+            }
+            if(a==13||a==14){
+                set(2,abs(b)>=16&&abs(b)<=20?Marker:Metal);
+                continue;
+            }
             if(d<5){set(2,d==4?Marker:d==3?Metal:Pavement);continue;}
             if(abs(a)<3||abs(b)<3){
                 if(a==0||b==0)set(2,d%4<2?Lamp:Metal);

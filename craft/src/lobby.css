@@ -46,6 +46,19 @@
 #hcLobby[aria-busy=true] button{pointer-events:none;opacity:.72}
 #netBadge{position:fixed;bottom:5px;right:5px;color:#fff;padding:3px 7px;font:700 12px system-ui;background:#13191da8;pointer-events:none;z-index:5}
 #hud.bigMap{background:#121917ad}
+#hcLobby button:focus-visible,.yard #menu button:focus-visible,#hcLobby input:focus-visible{outline:3px solid #fff675;outline-offset:1px}
+#hcLobby button:disabled{opacity:.63;cursor:default}
+#hcLobby #roomList button{min-height:48px}
+#hcLobby #joinCode{letter-spacing:1px;text-transform:uppercase}
+#netBadge{max-width:47vw;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#roomParty:not([hidden]){display:grid;position:static;inset:auto;height:auto;width:auto;text-shadow:none;gap:6px;background:#35393c;color:#fff;box-shadow:var(--block-well);padding:8px 11px;margin-bottom:7px}
+#roomParty .roomSummary{display:flex;align-items:center;justify-content:space-between;gap:6px}
+#roomParty .roomSummary>div{user-select:text;touch-action:auto;font:700 16px monospace;letter-spacing:1px;color:#c7f8ae}
+#roomParty>div+div{font:600 13px/1.6 system-ui;white-space:pre-line;overflow-y:auto;max-height:18vh;text-align:left}
+.yard #menu[open] #roomParty button:not([hidden]){font-size:13px;width:auto;min-height:35px;margin:0 0 0 auto}
+@media(pointer:coarse){#hcLobby button,#hcLobby #refreshRooms,#hcLobby #who{min-height:44px}}
+@media(max-width:440px){#hcLobby #browse .row:last-child{display:grid;grid-template-columns:1fr auto}#hcLobby #newRoom{grid-column:1/-1}#hcLobby #roomList button{flex-direction:column;align-items:flex-start}}
+
 .yard #hud.bigMap #raidMap{box-shadow:0 0 0 4px #cccac1,0 0 0 7px #202326,0 8px 0 6px #1116;outline:none;width:min(90vh,75vw);image-rendering:auto;opacity:1}
 .yard #hud:not(.bigMap) #raidMap{box-shadow:0 0 0 2px #1a1b20;opacity:1}
 .yard #hud.bigMap #chartTools{left:calc(50% + min(45vh,37.5vw) + 17px);width:clamp(58px,min(12vw,15vh),116px);gap:4px;font-size:clamp(12px,1.95vh,17px);background:var(--block-panel);box-shadow:var(--block-bevel);border:3px solid #202223;padding:7px}

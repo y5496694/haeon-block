@@ -56,14 +56,21 @@ change('let stats;', 'let stats;\n'+src('gear.js')+'\n'+src('garage.js'))
 change('    pressed.clear();return input;', '    pressed.clear();return garage.input(shifter.input(input));')
 change('    stats={blocks:yard?', '    shifter.sync(s.state);garage.sync(s.state);\n    stats={blocks:yard?')
 change('else if(yard&&playing&&!paused&&!yard.open()&&!yard.closing())toggle();','else if(yard&&playing&&!paused&&!yard.open()&&!yard.closing()&&!$("hcGarage").open)toggle();')
-change('if(s.space&&s.dockState===3)key(','''if(s.space&&!s.voyage)key("KeyF","travel","창의 모드 착륙장으로 귀환","extra","귀환");
+change('else if(prompt.includes("복귀"))use("portal","우주선으로 복귀","복귀");', '''else if(prompt.includes("복귀"))use("portal","출발지로 복귀","복귀");
+            else if(prompt.includes("새별항"))use("portal","우주 마을로 이동","우주");''')
+change('key("Space","jump",s.swim?', 'if(!s.space)key("Space","jump",s.swim?')
+change('if(!held&&!wire&&(s.canEnter||s.standingSeat))use("enter",', '''if(s.space&&!held&&!wire&&s.canEnter)use("enter","우주선 제어석에 다시 탑승","재탑승");
+            else if(!held&&!wire&&(s.canEnter||s.standingSeat))use("enter",''')
+change('if(s.space&&s.dockState===3)key(','''if(s.space&&s.driver&&!s.voyage)key("KeyF","travel","창의 모드 착륙장으로 귀환","extra","귀환");
         if(s.space&&s.dockState===3)key(''')
-change('if(!s.jetFlight&&!s.space)key("Exit"', 'if(!s.space&&(!s.jetFlight||!s.voyage))key("Exit"')
+change('if(!s.jetFlight&&!s.space)key("Exit"', 'if(s.space||!s.jetFlight||!s.voyage)key("Exit"')
 change('if(!active.has("MMB"))key("ControlLeft"', 'if(s.canPush||s.pushing||!active.has("MMB"))key("ControlLeft"')
 change('key("MMB","cut","가리킨 부품 제거","extra");','if(!s.canPush&&!s.pushing)key("MMB","cut","가리킨 부품 제거","extra");')
 change('s.swim?"잠수":s.canPush||s.pushing?"밀기":"길게 앉기","extra"', 's.canPush||s.pushing?"누른 채 이동 · 밀기와 당기기":s.swim?"잠수":"길게 앉기","extra",s.canPush||s.pushing?"밀기":""')
 change('put("danger",s.warning?"분리 위험 "+s.warning+"   ·   망치로 수리":"");','put("danger",s.failedCount?"고장 "+s.failedCount+"개 · 망치로 수리":s.warning?"손상 · 과하중 "+s.warning+"개":"");')
-change('put("targetInfo",showLine||touch&&s.skyRide?"":touchHint(blocked?s.planIssue:info));', '''const fault=s.failedPart&&!seat&&!held&&!s.palette;
+change('put("targetInfo",showLine||touch&&s.skyRide?"":touchHint(blocked?s.planIssue:info));', '''if(s.space&&!s.driver&&s.standingBlock&&!held&&!showLine&&!s.palette)
+            info=s.canEnter?(touch?"갑판 · 재탑승 버튼으로 복귀":"갑판 · E로 재탑승"):"갑판 · 제어석으로 이동";
+        const fault=s.failedPart&&!seat&&!held&&!s.palette;
         put("targetInfo",fault?s.target+" · 고장 1% · "+(touch?"망치로 수리":"망치 우클릭 수리"):s.pushing?"이동 방향으로 밀기 · 뒤로 당기기":showLine||touch&&s.skyRide?"":touchHint(blocked?s.planIssue:info));''')
 change('if(document.hidden)resetInput();','if(document.hidden){shifter.cancel();resetInput();}')
 change('    loops.clear();gpu.clear();resetInput();','    shifter.cancel();loops.clear();gpu.clear();resetInput();')

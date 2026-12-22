@@ -50,7 +50,7 @@ def controls(msg, seq):
     return msg
 
 
-def changes(old, current, sparse=False):
+def changes(old, current, sparse=False, compact=False):
     """Diff against the last delivered view, including skipped simulation ticks."""
     if old is None or (not sparse and old["frame"]//120 != current["frame"]//120):
         return {"view": current}
@@ -62,13 +62,39 @@ def changes(old, current, sparse=False):
     for k, value in current.items():
         before = old.get(k)
         if k in ("state", "blocks"):
-            if before.keys() - value.keys():
-                return {"view": current}
+            removed=before.keys()-value.keys()
+            if removed:
+                if not compact:return {"view":current}
+                message.setdefault("removed",{})[k]=list(removed)
             fields = {key: v for key, v in value.items() if key not in before or before[key] != v}
             if not fields:
                 continue
             # Most parts in a workshop are motionless even when a vehicle
             # crosses it. Resend full arrays on resizing or broad changes.
+            if compact and k=="blocks":
+                # Transmit changes within stable records. If an actor is added,
+                # removed or sorted differently, replace the relevant list.
+                for key in ("parts","townsfolk","wildlife","vendors"):
+                    rows,prior=fields.get(key),before.get(key)
+                    if not isinstance(rows,list) or not isinstance(prior,list) or len(rows)!=len(prior):continue
+                    patch=[]
+                    if key=="wildlife" and all(isinstance(x,list) for x in rows):
+                        # Compact array records have positional fields, not ids.
+                        changed=[[i,row] for i,row in enumerate(rows) if row!=prior[i]]
+                        if len(changed)*3<len(rows)*2:
+                            message["fauna"]=changed
+                            del fields[key]
+                        continue
+                    for i,(a,b) in enumerate(zip(prior,rows)):
+                        if a==b:continue
+                        if not isinstance(a,dict) or not isinstance(b,dict) or a.get("id")!=b.get("id"):break
+                        row=[i,{field:x for field,x in b.items() if a.get(field)!=x or field not in a}]
+                        gone=a.keys()-b.keys()
+                        if gone:row.append(list(gone))
+                        patch.append(row)
+                    else:
+                        message.setdefault("rows",{})[key]=patch
+                        del fields[key]
             if sparse and k == "blocks" and "parts" in fields:
                 parts, prior = fields["parts"], before.get("parts", ())
                 if len(parts) == len(prior):

@@ -15,13 +15,16 @@ Citizen& ensureCitizen(const string& id,int job,V home){
         g.hp=g.maxHp=job==Shopkeeper?110.f:job==Escort||officer(g)||job==Hunter?100.f:70.f;
         g.armor.tier=job==Shopkeeper?4:job==Escort?2:officer(g)?1:0;
         g.rifle=job==Shopkeeper||traffic(g);g.role=g.rifle?Gunner:Sword;
-        if(traffic(g)){g.hp=g.maxHp=job==PoliceHeli?210.f:165.f;g.armor.tier=job==CivilCar?0:2;}
+        if(traffic(g)){g.hp=g.maxHp=helicopter(g)?210.f:165.f;g.armor.tier=patrolVehicle(g)?2:0;g.rifle=patrolVehicle(g);}
     }
     return g;
 }
 static string citizenName(const Citizen& g){
     if(g.job==Pirate)return g.persona==0?"검은돛 선장":string("해적 ")+roleLabel(g);
     if(g.job==CivilCar)return "주민 자동차";
+    if(g.job==CivilHeli)return "주민 헬기";
+    if(g.job==CivilRail)return "마을 열차";
+    if(g.job==CivilSub)return "주민 잠수정";
     if(g.job==Motorist)return g.atWheel?"운전 중인 차주":"차주";
     if(patrolVehicle(g))return g.job==PoliceHeli?"경찰 헬기":"경찰 순찰차";
     if(g.job==Hunter)return hunterName(g.role);
@@ -67,7 +70,7 @@ void marketLoad(const J& list,bool shops){
         int style=d.integer("style",-1),job=shops?int(Shopkeeper):d.integer("job",-1);
         string key=d.str("id");
         if(key.empty()||townsfolk.contains(key))continue;
-        if(shops?(style<0||style>=VendorStyles):(job<Escort||job>Pirate))continue;
+        if(shops?(style<0||style>=VendorStyles):(job<Escort||job>CivilRail))continue;
         auto& v=ensureCitizen(key,job,vec(d.at("home")));
         v.style=style;v.feet=vec(d.at("at"),v.home);v.dir=d.integer("dir")<0?-1:1;
         v.phase=d.num("step");v.yaw=d.num("yaw",180);v.armor.load(d.at("armor"),v.armor.tier);

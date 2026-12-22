@@ -224,12 +224,18 @@ static string directionMark(V relative,const World& w){
     if(fabsf(dy)>6.f)return dy>0?" ↑":" ↓";
     return " ·";
 }
-void flightInfo(World& w,const Circuit& c)const{
+int orbitCore(int support,Groups& g)const{
+    if(live(support))for(int j=0;j<size();++j)
+        if(live(j)&&parts[j].orbit&&spaceCore(parts[j].type)&&g.same(support,j))return j;
+    return -1;
+}
+void flightInfo(World& w,const Circuit& c,Groups& g)const{
     auto& s=w.state;
     bool seated=live(driver)&&live(c.wing);
-    const Part* wing=seated?&parts[c.wing]:nullptr;
-    bool orbit=seated&&wing->orbit;
-    float h=seated?(orbit?wing->nav.altitude(0):wing->p.y):0;
+    int core=seated?c.wing:orbitCore(live(driver)?driver:standingBlock,g);
+    const Part* wing=live(core)?&parts[core]:nullptr;
+    bool orbit=wing&&wing->orbit;
+    float h=wing?(orbit?wing->nav.altitude(0):wing->p.y):0;
     float blend=smooth((h-cloudTop)/(escapeHeight-cloudTop));
     float cloud=seated?smooth((h-cloudBase)/(cloudThick-cloudBase))*(1.f-blend):0;
     s["jetFlight"]=seated;s["space"]=orbit;s["spaceBlend"]=blend;s["cloudDepth"]=cloud;
@@ -252,7 +258,7 @@ void flightInfo(World& w,const Circuit& c)const{
         }
         return;
     }
-    if(!seated)return;
+    if(!seated&&!orbit)return;
     const auto& nav=wing->nav;
     int closest=orbit?nav.nearest():0;
     float altitude=orbit?nav.altitude(closest):h;
@@ -268,7 +274,8 @@ void flightInfo(World& w,const Circuit& c)const{
         if(!entering&&h>=escapeHeight-110)stage="탈출 속력 45 m/s  ·  상승 15 m/s";
         else if(!entering&&blend>.05f)stage="블록 테라  ·  구름층 상단";
     }
-    if(!c.spacecraft())stage="제트 · 배터리 · 핵융합 전원 확인";
+    if(!seated)stage="우주선 갑판  ·  제어석에서 E 재탑승";
+    else if(!c.spacecraft())stage="제트 · 배터리 · 핵융합 전원 확인";
     else if(passenger())stage+="  ·  동승 중";
     else if(!parts[driver].on)stage="E 시동  ·  W 가속  ·  Space 기수 상승";
     s["flightLabel"]=stage;
@@ -288,6 +295,7 @@ void flightInfo(World& w,const Circuit& c)const{
         scan+=string(planets[i].name)+directionMark(v,w);
     }
     s["navTargets"]=scan;
+    if(!seated){s["navHint"]=stage;s["route"]=-1;s["focusPlanet"]=-1;return;}
     if(!orbit)return;
     if(!voyage.active)s["dockLabel"]="F  창의 모드 착륙장 귀환";
     if(voyage.active&&!voyage.zone()&&id<0&&!dragon.phase&&!mountAiming()&&

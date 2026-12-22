@@ -285,6 +285,11 @@ struct Chronicle{
     }
 } tale;
 J surfaces[8];
+static V starGate(){return Voyage::plaza({68,14})+V{-42,0,0};}
+bool atStarGate(const World& w)const{
+    return voyage.active&&!voyage.zone()&&!onShuttle()&&!w.state.yes("space")&&
+           driver<0&&rowing<0&&grip<0&&(w.player.feet-starGate()).sq()<10.f;
+}
 bool localPort(const World& w)const{
     return voyage.zone()&&driver<0&&((w.player.feet-transferPad(w)).sq()<13||
         (voyage.orbital&&(w.player.feet-Voyage::freightPad()).sq()<13));
@@ -537,7 +542,7 @@ void shuttle(World& w,int body,bool freighter=false){
     }
     protectArrival(w,body!=0);
     switchHeld=true;useFrames=0;w.message.clear();
-    note(w,freighter?"우주 상선 입항  ·  앞쪽 카운터에서 E 거래":voyage.orbital?string(portName(voyage.planet))+" 입항  ·  남쪽 도킹장에서 E로 귀환":body?string(planets[body].name)+" 지상  ·  파란 전송대에서 E로 귀환":"궤도 우주선 복귀");
+    note(w,freighter?"우주 상선 입항  ·  앞쪽 카운터에서 E 거래":voyage.orbital?string(portName(voyage.planet))+" 우주 마을  ·  남쪽 도킹장에서 E로 귀환":body?string(planets[body].name)+" 지상  ·  파란 전송대에서 E로 귀환":"출발지 복귀");
     sync(w);
 }
 V transferPad(const World&)const{
@@ -604,6 +609,7 @@ bool scriptTick(World& w,const Input& in){
         if(takeShuttle(w)){sync(w);return true;}
         if(onShuttle())return false;
         if(localPort(w)){shuttle(w,0);return true;}
+        if(atStarGate(w)){shuttle(w,bodyCount);return true;}
         if(takeoverTarget(w))return false;
         if(openMarket(w)){switchHeld=true;sync(w);return true;}
         auto [n,i]=interlocutor(w);
@@ -647,8 +653,10 @@ void taleState(World& w){
             s["lineName"]="해온 블럭";
             s["lineNote"]="이제 건축, 채집, 전투, 우주 탐사를 자유롭게 즐겨 주세요.";
         }
+    }else if(atStarGate(w)){
+        s["townAction"]="E   우주 마을 · 새별항으로 이동";s["talkAvailable"]=true;
     }else if(localPort(w)){
-        s["townAction"]=voyage.orbital&&w.player.feet.x>80?"E   상선  ·  우주선 복귀":voyage.orbital?"E   도킹장  ·  우주선 복귀":"E   전송대  ·  우주선 복귀";s["talkAvailable"]=true;
+        s["townAction"]=voyage.orbital&&w.player.feet.x>80?"E   상선  ·  우주선 복귀":voyage.orbital?"E   도킹장  ·  출발지 복귀":"E   전송대  ·  우주선 복귀";s["talkAvailable"]=true;
     }else if(const auto* vehicle=takeoverTarget(w)){
         s["townAction"]=string("E   ")+citizenName(*vehicle)+" 강탈  ·  범죄";
         s["canHijack"]=true;s["talkAvailable"]=true;
@@ -694,11 +702,11 @@ void taleState(World& w){
     if(!voyage.planet&&tale.cities.empty()&&!s.yes("jetFlight")&&voyage.playing())
         s["townGoal"]=w.player.feet.y<-20&&!swimming&&
             (w.player.feet-V{23,-34,-28}).sq()<49*49&&voyage.mineTowns.contains({25,-21})?
-                "지하 도시   ·   X 23, Z -41에서 동쪽":"마을 탐색   ·   불시착 지점에서 동쪽";
+                "지하 도시   ·   X 23, Z -41에서 동쪽":"동쪽 마을  ·  우주 마을행 전송대 X 95, Z 29";
     if(voyage.orbital&&stock[TerraCase+voyage.planet]>0&&!tale.tracking())
         s["townGoal"]=string("화물 납품  ·  동쪽 상선 X 97, Z -3  ·  ")+vendorName(TerraTrader+voyage.planet);
     if(voyage.orbital&&s.str("townGoal").empty())s["townGoal"]=
-        w.player.feet.x>=84?"상선  ·  X 97, Z 9에서 E 우주선 복귀":"북쪽 정비창·식당  ·  동쪽 상선  ·  남쪽 도킹장";
+        w.player.feet.x>=84?"상선  ·  X 97, Z 9에서 E로 복귀":"북쪽 정비창·식당  ·  동쪽 상선  ·  남쪽 도킹장";
     if(voyage.planet&&s.str("townGoal").empty())s["townGoal"]=string(planets[voyage.planet].name)+"   ·   파란 전송대에서 귀환";
     if(tale.tracking()){
         trailInfo(w,s);

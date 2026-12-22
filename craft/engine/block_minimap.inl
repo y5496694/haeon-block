@@ -373,9 +373,10 @@
                 if(traffic(v)&&fabsf(v.end.y-w.player.feet.y)>46&&!v.alert)continue;
                 if(traffic(v)&&v.hp>0&&(v.feet-w.player.feet).sq()<126*126){
                     V p=project(v.feet);
-                    int shade=v.job==CivilCar?0x5fd8ab:v.alert?0xff465b:0x47bcff;
+                    int shade=serviceLine(v)?(v.job==CivilSub?0x56e2ff:v.job==CivilRail?0xffc351:0xa6ef92):v.job==CivilCar?0x5fd8ab:v.alert?0xff465b:0x47bcff;
+                    if(bigMap&&serviceLine(v))callout(p,citizenName(v),shade,9);
                     circle(ink,p,8,false);
-                    if(v.job==PoliceHeli){
+                    if(helicopter(v)){
                         box(shade,p,6.8f,1);box(shade,p,1,6.8f);
                         circle(light,p,2.8f,false);
                     }else{
@@ -510,6 +511,11 @@
                     }
                 }
             };
+            if(!voyage.zone()&&flat(starGate()-w.player.feet).sq()<300*300){
+                V p=project(starGate());
+                circle(ink,p,9,false);circle(mint,p,6,false);circle(ink,p,3,false);
+                rememberIcon(p);if(bigMap)callout(p,"우주 마을 · 새별항",mint,12);
+            }
             if(voyage.orbital)markCity({0,0},Voyage::concourse(),false);
             if(voyage.skyAxis)markCity(voyage.skyKey(),voyage.highPlaza(),false);
             for(auto [k,exists]:voyage.districts)if(exists)markCity(k,Voyage::plaza(k),false);

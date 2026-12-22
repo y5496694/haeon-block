@@ -1,5 +1,4 @@
-// Traffic is cheap while it is on a fixed route. On takeover its chassis,
-// motor, battery, control and passenger seat become ordinary editable parts.
+// A takeover preserves the route actor's position, angle and part layout.
 const Citizen* wheelOwner(int seatId)const{
     if(!live(seatId)||parts[seatId].type!=Control)return nullptr;
     for(const auto& [id,g]:townsfolk)
@@ -26,46 +25,35 @@ const Citizen* takeoverTarget(const World& w)const{
     return found;
 }
 int assembleTraffic(const Citizen& vehicle){
-    bool air=vehicle.job==PoliceHeli;
-    float yaw=air?vehicle.yaw:roundf(vehicle.yaw/90)*90;
-    Q rotation=Q::axis(up,yaw*rad);
-    V at=vehicle.feet;
-    if(!air){
-        V normal=rotation*right;
-        at+=normal*(dot(normal,at-vehicle.end)>0?.95f:-.95f);
-    }
-    int color=patrolVehicle(vehicle)?5:vehicle.persona;
-    float deck=air?1.15f:1.5f;
-    // Validate the complete conversion before touching the shared world.
     vector<Part> plan;
-    auto design=[&](int kind,V local,int paint){
-        Part p;p.type=kind;p.p=at+rotation*local;p.yaw=p.frameYaw=yaw;
-        p.hp=vehicle.hp/vehicle.maxHp;p.paint=paint;
-        if(kind==Battery)p.charge=92;
-        if(kind==Control)p.on=true;
-        if(kind==Propeller)p.rpm=.91f;
-        plan.push_back(p);
-    };
-    design(air?Skids:Wheels,{},color);
-    design(Control,{-1,deck,-2},color);
-    design(Chair,{1,deck,-2},color);
-    design(Battery,{-1,deck,0},2);
-    design(air?Rotor:Motor,{1,deck,air?2.f:0.f},color);
-    if(air)design(Propeller,{1,deck+3.25f,2},5);
+    if(vehicle.job==CivilRail&&!hasTownTrack(vehicle))townTrack(vehicle,plan);
+    int rails=int(plan.size());
+    fleetParts(vehicle,plan,voyage.clock*dt);
     for(const auto& p:plan){
-        if(terrainOverlaps(p))return -1;
+        if(terrainOverlaps(p))return p.type==Rail?-2:-1;
         V n;
-        for(int j=0;j<size();++j)if(live(j)&&overlap(p,parts[j],n)>.002f)return -1;
+        for(int j=0;j<size();++j)if(live(j)&&overlap(p,parts[j],n)>.002f)return p.type==Rail?-2:-1;
     }
-    int first=size();
-    for(auto& p:plan){
-        p.id=nextId();parts.push_back(p);
-        if(size()>first+1)bonds.push_back({first+(p.type==Propeller?4:0),size()-1,4});
-    }
-    cable(first+1,first+3);
-    cable(first+3,first+4);
-    if(!air)cable(first+3,first);
-    return first+1;
+    int first=size(),start=first+rails,helm=-1;
+    auto oldLinks=bonds.size(),oldWires=wires.size();
+    auto rollback=[&](){parts.resize(first);bonds.resize(oldLinks);wires.resize(oldWires);};
+    try{
+        for(auto& p:plan){
+            if(p.id.empty())p.id=nextId();
+            int i=size();parts.push_back(std::move(p));
+            if(parts[i].type==Control)helm=i;
+            for(int j=start;j<i;++j)link(j,i);
+        }
+        // The three adjacent plates meet along their sides, where there
+        // are no studs. Use the same two screw joints as manual assembly.
+        fasten(start,start+1,Bond::Screw);
+        fasten(start+1,start+2,Bond::Screw);
+        for(int i=start;i<size();++i)if(i!=helm&&parts[i].port())cable(helm,i);
+        auto g=groups(),net=groups(true);
+        for(int i=start;i<size();++i)if(!g.same(i,helm)){rollback();return -1;}
+        if(bus(helm,g,net).gear!=fleetGear(vehicle)){rollback();return -1;}
+        return helm;
+    }catch(...){rollback();throw;}
 }
 V roadside(const Part& helm,bool flying)const{
     V away=helm.p+helm.q()*V{1,0,6.5f};
@@ -79,7 +67,7 @@ bool takeTraffic(World& w){
     auto& v=townsfolk.at(found->id);
     bool police=patrolVehicle(v),again=v.atWheel;
     int helm=again?index(v.rideKey):assembleTraffic(v);
-    if(helm<0){note(w,"주변에 차체를 펼칠 공간이 부족합니다","deny");return true;}
+    if(helm<0){note(w,helm==-2?"선로 위에 있는 블록을 치워 주세요":"다른 블록과 겹쳤어요 · 빈 곳에서 다시 탑승하세요","deny");return true;}
     if(again){
         if(carrying(helm)||reservedSeats.contains(helm)){note(w,"현재 탑승할 수 없습니다","deny");return true;}
         v.atWheel=false;
@@ -98,7 +86,8 @@ bool takeTraffic(World& w){
     seat(w,helm,true);switchHeld=true;
     crimeAt(w,scene,police?200:100,police);
     bool bold=again||v.persona==1;
-    V drop=roadside(parts[helm],v.job==PoliceHeli);
+    string rideName=again?"차량":citizenName(v);
+    V drop=roadside(parts[helm],helicopter(v)||v.job==CivilSub);
     if(!again){
         v.hp=0;v.respawn=5400;v.alert=v.windup=v.hurt=v.anger=v.muzzle=0;
         v.push={};v.foe.clear();
@@ -111,7 +100,7 @@ bool takeTraffic(World& w){
     if(police){
         owner.rifle=true;owner.role=Gunner;assignOfficer(owner,w,tale.stars);
     }
-    note(w,police?"경찰 차량 강탈 · 즉시 수배":bold?"차량 강탈 · 차주가 쫓아옵니다":"차량 강탈 · 차주가 도망갑니다","deny");
+    note(w,rideName+(police?" 강탈 · 즉시 수배":bold?" 강탈 · 차주가 쫓아옵니다":" 강탈 · 차주가 도망갑니다"),"deny");
     return true;
 }
 bool ownerTick(World& w,Citizen& g){

@@ -353,16 +353,30 @@ template <class Emit> void drawBlocks(Scene& scene, const World& w, Emit emit,fl
     const bool displayPlan=y.showPlan&&!w.paused&&!y.bagOpen&&!y.bigMap&&!y.quests.open;
     const bool shaped=displayPlan&&!B::wallKind(planKind)&&!B::floorKind(planKind)&&!B::ramp(planKind)&&
         !B::natural(planKind)&&planKind>=B::Post;
-    const int partCount=y.size();
-    for (int i = 0; i < partCount+int(shaped); i++)
-        if (i==partCount||y.live(i)) {
-            previewModel=i==partCount;
-            const auto& b=previewModel?y.plan:y.parts[i];
+    // Route traffic is drawn with the player's actual parts, but it never
+    // enters the physics, grouping or network arrays until a player boards.
+    vector<B::Part> routes;
+    if(y.voyage.active&&!w.state.yes("space")){
+        float reach=scene.webSimple?66.f:125.f;
+        for(const auto& [key,v]:y.townsfolk)if(B::traffic(v)){
+            V delta=v.feet-eyePosition;
+            if(v.job==B::CivilRail&&(v.end-eyePosition).sq()<reach*reach&&!y.hasTownTrack(v))
+                B::townTrack(v,routes);
+            if(v.hp<=0||delta.sq()>reach*reach||dot(delta,eyeView.forward)<-8)continue;
+            B::fleetParts(v,routes,w.frame*B::dt);
+        }
+    }
+    const int partCount=y.size(),firstRoute=partCount+int(shaped);
+    for(int i=0;i<firstRoute+int(routes.size());++i)
+        if(i>=partCount||y.live(i)){
+            bool route=i>=firstRoute;
+            previewModel=shaped&&i==partCount;
+            const auto& b=route?routes[i-firstRoute]:previewModel?y.plan:y.parts[i];
             failedModel=!previewModel&&b.failed;
             auto& s = b.spec();
             // Keep the turret sight clear even when aiming down through the flight deck.
-            if (!previewModel && y.mountAiming() && i != y.mountIndex && assemblies.same(y.driver, i)) continue;
-            auto joined=previewModel?B::Neighbours{}:adjacent[i];
+            if (!route && !previewModel && y.mountAiming() && i != y.mountIndex && assemblies.same(y.driver, i)) continue;
+            auto joined=(route||previewModel)?B::Neighbours{}:adjacent[i];
             if(previewModel&&y.live(y.aim)&&B::vehicleBase(b.type)){
                 auto& base=y.parts[y.aim];
                 joined.nose=B::coupling(base,b)==B::Lengthwise;
@@ -371,9 +385,9 @@ template <class Emit> void drawBlocks(Scene& scene, const World& w, Emit emit,fl
                 joined.right=B::coupling(b,base)==B::SideBySide;
             }
             float a = float(s.w), d = float(s.d), h = s.h;
-            frame=previewModel?guideAnchor()*M::pose(b.p,b.q()):place(i);
+            frame=route?M::pose(b.p,b.q()):previewModel?guideAnchor()*M::pose(b.p,b.q()):place(i);
             int m = b.paint;
-            bool lifting = !previewModel&&y.carrying(i);
+            bool lifting = !route&&!previewModel&&y.carrying(i);
             bool cameraBelow = B::floorKind(b.type) && dot(eyePosition - b.visualPoint(b.p), b.tilt()*up) < .3f;
             if(!lifting&&!failedModel)damageEdges(b.half(),b.hp,b.hitFrame,b.edgeVisibility(w.frame));
             bool danger = b.load >= .75f || b.stress > .65f;
@@ -597,7 +611,7 @@ template <class Emit> void drawBlocks(Scene& scene, const World& w, Emit emit,fl
                 // Keep the mounting plate fixed. The rotor mast clears the
                 // highest control deck within this rotor's sweep.
                 auto plate = frame;
-                float mast = previewModel?0.f:y.rotorMast(i, assemblies);
+                float mast = (route||previewModel)?0.f:y.rotorMast(i, assemblies);
                 if (mast > .01f) {
                     cyl(Alloy, {0, .36f + mast * .5f, 0}, .47f, mast + .08f);
                     cyl(Ink, {0, .34f + mast * .27f, 0}, .68f, mast * .54f);

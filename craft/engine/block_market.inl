@@ -174,6 +174,7 @@ void spawnMarkets(V feet){
     for(auto [k,deck]:voyage.harbors){
         CityLog city;city.center=k;city.deck=deck;
         V delta=feet-city.plaza();
+        if(delta.sq()<94*94)addLine(CivilSub,city.plaza()+V{0,.15f,-19},city.plaza());
         if(fabsf(delta.y)>21||delta.sq()>64*64)continue;
         for(int n=0;n<citizens;++n){
             V home=city.resident(n);
