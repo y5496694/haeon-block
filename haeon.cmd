@@ -1,8 +1,8 @@
 @echo off
 setlocal
-set "EMSDK_QUIET=1"
-if /i "%~1"=="rebuild" if exist "%~dp0.haeon\toolchain\env.cmd" call "%~dp0.haeon\toolchain\env.cmd"
-if /i "%~1"=="rebuild-web" if exist "%~dp0.haeon\emsdk\emsdk_env.bat" call "%~dp0.haeon\emsdk\emsdk_env.bat" >nul
-set "PYTHONUTF8=1"
-python -B "%~dp0cli\haeon.py" %*
+if "%~1"=="" goto play
+if /i "%~1"=="play" goto play
+call "%~dp0legacy\haeon.cmd" %*
 exit /b %errorlevel%
+:play
+call "%~dp0play.cmd"
