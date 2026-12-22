@@ -35,7 +35,7 @@ struct Input {
     float side = 0, forward = 0;
     bool sprint = false, jump = false, use = false;
     vector<string> buttons{};
-    bool push=false, eHeld=false, gHeld=false;
+    bool push=false, eHeld=false, gHeld=false, fireHeld=false, scopeHeld=false;
     int wheel=0,hover=-1;
 };
 // A shared normalized clock keeps clips of different lengths in phase.
@@ -64,8 +64,15 @@ class World {
   public:
     std::shared_ptr<BlockYard> yard;
     J data;
+    // The dedicated survival host owns the union of all players' terrain windows.
+    bool survivalHost = false;
     string local;
     J remote = J::obj();
+    J incomingTrade, pendingTrade;
+    bool marketOpen=false, marketInRange=false, exitRoom=false;
+    int marketSlot=-1, marketQty=1, marketPrice=0, marketWant=-2;
+    string marketTarget;
+    int appliedFrame=-1;
     fs::path folder;
     Physics physics;
     Character player;
@@ -79,8 +86,11 @@ class World {
     int frame = 0, messageUntil = 0;
     V spawn;
     float pitch = 0, yaw = 0;
+    // Local display geometry belongs to the player, never to a world save.
+    float viewportAspect = 1.6f;
+    void setViewportAspect(float aspect);
     bool won = false, paused = false, hud = true;
-    explicit World(J project, fs::path dir, const J& save = {});
+    explicit World(J project, fs::path dir, const J& save = {}, bool hostSurvival = false);
     World(const World&) = delete;
     World& operator=(const World&) = delete;
     const J& settings() const { return data.at("world"); }
@@ -136,6 +146,8 @@ class World {
     void look(const J& angles);
     void tick(Input input);
     Camera camera() const;
+    bool immersed(V eye) const;
+    float seaShade(V eye) const;
     const J& sequence() const;
     int playhead() const;
     string caption() const;

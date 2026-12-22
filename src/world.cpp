@@ -16,7 +16,8 @@ static Q quaternion(const J& raw, V fallback) {
     Q q{vec(raw), raw[3].f()};
     return fabsf(dot(q.v, q.v) + q.w * q.w - 1.f) < 1e-6f ? q : q.unit();
 }
-World::World(J project, fs::path dir, const J& save) : data(std::move(project)), folder(std::move(dir)) {
+World::World(J project, fs::path dir, const J& save, bool hostSurvival)
+    : data(std::move(project)), survivalHost(hostSurvival), folder(std::move(dir)) {
     require(data.integer("format") == 1, "Unsupported scene format");
     bool restoring = save.object();
     const bool beforeRename = data.has("blocks") && data.has("previousTitleRevision") &&
@@ -178,11 +179,29 @@ void World::stream() {
             physics.bodies[k].active = e.loaded && e.visible;
     }
 }
+void World::setViewportAspect(float aspect) {
+    if (!yard || !std::isfinite(aspect) || aspect <= 0 || aspect == viewportAspect) return;
+    float old = viewportAspect;
+    viewportAspect = aspect;
+    if (!local.empty() || (old >= 1.2f && aspect >= 1.2f) || yard->inScene()) return;
+    // Refresh the preview on rotation even if there is no simulation tick.
+    // Rendering and save queries must not advance the camera spring.
+    yard->target(*this);
+    yard->sync(*this);
+}
 void World::look(const J& a) {
     if (a.size() >= 2) {
         pitch = std::clamp(a[0].f(), -89.f, 89.f);
         yaw = std::remainder(a[1].f(), 360.f);
     }
+}
+bool World::immersed(V eye) const {
+    return yard && yard->voyage.active && !yard->inScene() && yard->waterAt(eye);
+}
+float World::seaShade(V eye) const {
+    if(eye.y>=-4||!yard||!yard->voyage.seaAt(eye))return 0;
+    float t=sat((-eye.y-4)/52);
+    return t*t*(3-2*t);
 }
 Camera World::camera() const {
     if (yard) return yard->view(*this);
@@ -529,6 +548,7 @@ void World::sensors(bool use) {
     }
 }
 void World::tick(Input input) {
+    if(yard && yard->voyageTick(*this,input))return;
     if (won) return;
     pump();
     if (!ready(player.feet)) return;

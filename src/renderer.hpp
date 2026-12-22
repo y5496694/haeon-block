@@ -11,6 +11,7 @@ class Renderer {
     Renderer(int width, int height, const string& quality, const string& driver, HWND window = nullptr);
     ~Renderer();
     void releaseScene();
+    void resize(int width, int height);
     void draw(const World& w, Scene& scene, bool present = true, bool measure = false);
     void sync();
     J capture(const fs::path& file);

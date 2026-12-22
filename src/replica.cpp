@@ -1,6 +1,59 @@
 #include "geometry.hpp"
+#include "blocks.hpp"
 namespace hn {
 void World::replicate(const J& packet, const string& id) {
+    if(yard&&packet.at("view").has("blocks")){
+        auto& view=packet.at("view");
+        auto& self=packet.at("players").at(id);
+        require(packet.str("revision")==data.str("revision")&&self.object()&&
+                view.at("blocks").at("playKit").yes("survival"),"Invalid survival view");
+        bool entering=local.empty()||state.integer("worldZone",state.integer("planetIndex"))!=self.integer("planet")||
+                      self.yes("seat")!=bool(yard->driver>=0||yard->rowing>=0)||
+                      (!self.yes("seat")&&(player.feet-vec(self.at("at"))).sq()>36);
+        auto& prior=remote.at(id);
+        if(entering||prior.str("ride")!=self.str("ride"))look(self.at("look"));
+        else if(prior.has("helm")&&(self.yes("seat")||!self.str("deck").empty()||!prior.str("deck").empty())){
+            auto correction=[&](int i){return std::remainder(self.at("helm")[i].f()-prior.at("helm")[i].f(),360.f);};
+            pitch=std::clamp(pitch+correction(0),-89.f,89.f);
+            yaw=std::remainder(yaw+correction(1),360.f);
+        }
+        local=id;remote=packet.at("players");
+        player.feet=vec(self.at("at"));player.velocity=vec(self.at("velocity"));
+        player.grounded=self.yes("grounded");
+        frame=view.integer("frame");
+        if(frame==appliedFrame)return;
+        appliedFrame=frame;
+        bool help=state.yes("helpOpen");
+        player.height=yard->fullHeight;
+        spawn=vec(view.at("spawn"));
+        state=view.at("state");
+        auto next=std::make_shared<BlockYard>(*this,view.at("blocks"),&yard->voyage);
+        auto& y=*next;
+        y.desktopFullscreen=yard->desktopFullscreen;
+        yard=std::move(next);
+        state=view.at("state");
+        if(help)state["helpOpen"]=true;
+        auto& ui=view.at("ui");
+        y.bagOpen=state.yes("bagOpen");y.bigMap=state.yes("mapOpen");
+        y.quests.open=state.yes("questOpen");y.quests.folded=state.yes("questFolded");
+        y.quests.spoken=state.integer("questIndex");y.quests.age=state.integer("speechAge");
+        y.vendorId=ui.str("vendor");y.selling=state.yes("selling");y.packing=state.yes("packing");
+        y.station=ui.integer("station",-1);y.atBench=y.station>=0;y.chestId=ui.str("chest");
+        y.benchPage=ui.integer("page");y.planOffset=ui.integer("row");y.hover=ui.integer("hover",-1);
+        y.ring=state.yes("ring");y.onlyReady=state.yes("onlyReady");
+        y.craftStatus=state.str("craftNote");y.craftBatch=state.integer("craftBatch",1);
+        y.discard=ui.integer("discard");y.armorFeedback=ui.integer("fire");
+        y.armorTargetTier=state.integer("armorHitTier");y.armorTargetLeft=state.integer("armorHitLeft");
+        y.mountIndex=y.index(ui.str("mount"));
+        for(int i=0;i<9;i++)y.handGrid[i]=std::clamp(int(ui.at("grid")[i].f(-1)),-1,int(BlockYard::Count)-1);
+        for(auto& r:ui.at("sparks").items())y.sparks.push_back(
+            {vec(r[0]),int(r[1].f()),r[2].flag(),vec(r[3]),r[4].flag(),r[5].flag()});
+        y.target(*this);
+        incomingTrade=view.at("trade");
+        message=view.str("message");messageUntil=message.empty()?0:frame+6;
+        for(auto& a:view.at("sounds").items())sounds.push_back({a.str("asset"),a.num("db"),a.yes("loop"),{}});
+        return;
+    }
     auto& s = packet.at("world");
     require(s.str("revision") == data.str("revision"), "Network revision mismatch");
     auto& self = packet.at("players").at(id);

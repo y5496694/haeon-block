@@ -1,3 +1,4 @@
+#include "blocks.hpp"
 #include "checks.hpp"
 #include "renderer.hpp"
 #include "winclient.hpp"
@@ -17,7 +18,32 @@ J errorResult(const string& why) {
 }
 } // namespace
 struct App {
-    fs::path root, savePath, session;
+    fs::path root, savePath, session, raidPath;
+    BlockYard::RaidScore savedRecord;
+    bool recordWritable=true;
+    BlockYard::RaidScore readRecord() const {
+        try {
+            if (fs::exists(raidPath)) return BlockYard::RaidScore::read(readJson(raidPath));
+        } catch (const std::exception&) {}
+        return {};
+    }
+    void saveRecord() {
+        if (network || raidPath.empty() || !world->yard || !recordWritable) return;
+        auto& y=*world->yard;
+        if (!y.raidBest.beats(savedRecord)) return;
+        // Another instance may already have set a higher score.
+        savedRecord = readRecord();
+        y.mergeRaidBest(*world,savedRecord);
+        if (!y.raidBest.beats(savedRecord)) return;
+        try {
+            writeJson(raidPath,y.raidBest.save());
+            savedRecord=y.raidBest;
+        } catch (const std::exception&) {
+            recordWritable=false;
+            world->message="최고 기록을 파일에 저장할 수 없습니다";
+            world->messageUntil=world->frame+240;
+        }
+    }
     std::unique_ptr<World> world;
     std::unique_ptr<Scene> scene;
     std::unique_ptr<Window> window;
@@ -42,6 +68,10 @@ struct App {
         limit = request.integer("limit");
         quality = request.str("quality", project.str("quality", "medium"));
         driver = request.str("driver", "auto");
+        if (play && !request.has("endpoint") && project.at("blocks").yes("castle")) {
+            raidPath = savePath.parent_path() / "raid-best.json";
+            savedRecord = readRecord();
+        }
         load(std::move(project), request.at("restore"));
         world->hud = request.yes("hud", true);
         world->paused = request.yes("paused");
@@ -51,6 +81,10 @@ struct App {
             network = std::make_unique<WindowsClient>(request.str("endpoint"), *world, request.str("profile"));
         }
         if (visual) {
+            if(world->yard && !network && session.empty() && !request.at("restore").object() &&
+               world->data.at("blocks").yes("castle")){
+                Input menu;menu.buttons={"Title"};world->tick(menu);
+            }
             auto title = world->data.str("title");
             if (!world->yard) title += "  |  HAEON";
             window = std::make_unique<Window>(width, height, title, session.empty() && !limit);
@@ -59,6 +93,11 @@ struct App {
     }
     void load(J data, const J& save = J{}) {
         auto next = std::make_unique<World>(std::move(data), root, save);
+        if (next->yard) {
+            next->setViewportAspect(float(width)/height);
+            next->yard->mergeRaidBest(*next,savedRecord);
+            if (world && world->yard) next->yard->mergeRaidBest(*next,world->yard->raidBest);
+        }
         auto resources = std::make_unique<Scene>(*next);
         if (world) {
             next->hud = world->hud;
@@ -88,10 +127,15 @@ struct App {
         for (int i = 0; i < 12; i++)
             gpu.draw(*world, *scene, false, true);
         gpu.sync();
-        vector<double> elapsed;
+        const bool simulate = op.yes("tick");
+        vector<double> elapsed, updates;
         for (int i = 0; i < n; i++) {
             if (window) window->pump();
             auto begin = Clock::now();
+            if (simulate) {
+                world->tick(Input{});
+                updates.push_back(std::chrono::duration<double, std::milli>(Clock::now() - begin).count());
+            }
             gpu.draw(*world, *scene, false, true);
             gpu.sync();
             elapsed.push_back(std::chrono::duration<double, std::milli>(Clock::now() - begin).count());
@@ -103,7 +147,9 @@ struct App {
                  {"fps", 1000. / average},
                  {"p95_ms", elapsed[size_t(ceil(n * .95)) - 1]},
                  {"metrics", gpu.metrics()},
-                 {"method", "offscreen GPU completion per frame"}};
+                 {"simulation_ms", std::accumulate(updates.begin(), updates.end(), 0.) / n},
+                 {"method", simulate ? "simulation and offscreen GPU completion per frame"
+                                     : "offscreen GPU completion per frame"}};
     }
     J perform(const J& ops) {
         A results, errors;
@@ -136,14 +182,19 @@ struct App {
                         keys.buttons.push_back(key.text());
                     keys.push=op.yes("push");
                     keys.gHeld=op.yes("holdG");
+                    keys.fireHeld = op.yes("holdFire");
+                    keys.scopeHeld = op.yes("holdScope");
                     keys.eHeld=op.yes("holdE");
                     keys.hover=op.integer("hover",-1);
+                    keys.wheel=std::clamp(op.integer("wheel"),-8,8);
                     world->look(op.at("look"));
                     int n = op.integer("frames", 1);
                     require(n >= 1 && n <= 216000, "Invalid frame count");
                     for (int i = 0; i < n && !world->won; i++) {
                         world->tick(keys);
+                        saveRecord();
                         keys.buttons.clear();
+                        keys.wheel=0;
                         if (world->yard) keys.use = false;
                         if (window && i % 120 == 0) window->pump();
                     }
@@ -222,6 +273,27 @@ struct App {
                 "Reply path outside session");
         writeJson(out, perform(job.at("ops")));
     }
+    void roomTitle(const string& message){
+        network.reset();
+        load(world->data);
+        world->paused=false;
+        Input menu;menu.buttons={"Title"};world->tick(menu);
+        world->message=message;
+    }
+    void enterRoom(){
+        try{
+            auto key=savePath.parent_path()/"survival-user.key";
+            if(!fs::exists(key)){
+                std::random_device random;
+                std::ofstream out(key,std::ios::binary);
+                for(int i=0;i<64;++i)out.put("0123456789abcdef"[random()%16]);
+                require(bool(out),"Cannot write profile");
+            }
+            network=std::make_unique<WindowsClient>("http://127.0.0.1:8731/survival",*world,utf8(key));
+        }catch(const std::exception&){
+            roomTitle("멀티 서버 실행 후 다시 접속하세요  ·  127.0.0.1  /  8731");
+        }
+    }
     void loop() {
         auto last = Clock::now();
         double lag = 0;
@@ -232,9 +304,23 @@ struct App {
             if (window) {
                 window->pump();
                 if (!window->open) break;
-                if (world->yard) window->workshopMenu(*world);
-                if (!network && window->pressed('R')) {
+                if (world->yard) {
+                    window->workshopMenu(*world);
+                    RECT client{};
+                    if (!IsIconic(window->handle) && GetClientRect(window->handle,&client) &&
+                        client.right>0 && client.bottom>0 && (width!=client.right || height!=client.bottom)) {
+                        graphics().resize(client.right,client.bottom);
+                        width=client.right;
+                        height=client.bottom;
+                        world->setViewportAspect(float(width)/height);
+                    }
+                }
+                // Ctrl is crouch. Keep R available for reloading while crouched.
+                bool resetKey = !world->yard || (world->state.str("tool") != "gun" && (GetKeyState(VK_CONTROL) & 0x8000));
+                if (!network && resetKey && window->pressed('R')) {
+                    bool story=world->yard&&world->yard->voyage.active;
                     load(world->data);
+                    if(story)world->yard->switchWorld(*world,true);
                     world->paused = false;
                 }
                 if (!world->yard && !network && window->pressed('P')) world->paused = !world->paused;
@@ -258,15 +344,29 @@ struct App {
             last = now;
             while (lag >= 1. / 60) {
                 if (network) {
-                    network->poll(*world, window ? window->readInput(*world) : Input{}, targetUpdates);
+                    try{
+                        if(world->exitRoom){roomTitle("멀티 생존에서 나왔습니다.");lag=0;break;}
+                        auto sample=window&&!world->paused?window->readInput(*world):Input{};
+                        network->poll(*world,sample,targetUpdates);
+                    }catch(const std::exception&){
+                        if(!window||!world->yard||targetUpdates)throw;
+                        roomTitle("서버 연결이 끊겼습니다.  3번으로 다시 접속하세요.");
+                        lag=0;break;
+                    }
                     if (targetUpdates > 0 && network->updates >= targetUpdates) {
                         running = false;
                         break;
                     }
-                } else if (!world->paused && !world->won)
-                    world->tick(window ? window->readInput(*world) : Input{});
+                } else if (!world->paused && !world->won){
+                    auto sample=window?window->readInput(*world):Input{};
+                    if(world->yard&&world->yard->voyage.cover&&!sample.buttons.empty()&&sample.buttons[0]=="Multi"){
+                        enterRoom();lag=0;break;
+                    }
+                    world->tick(sample);
+                }
                 lag -= 1. / 60;
             }
+            saveRecord();
             sound.update(*world);
             if (window)
                 graphics().draw(*world, *scene);

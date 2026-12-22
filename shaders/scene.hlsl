@@ -18,6 +18,7 @@ cbuffer Frame : register(b0) {
     float4 cascade[2];        // snapped center and inverse half extent
     Light lights[16];
     float4 raySettings;
+    float4 flightEnv,flightGuide,worlds[4],skyCycle;
 };
 cbuffer Surface : register(b1) {
     float4 baseRough;
@@ -26,6 +27,7 @@ cbuffer Surface : register(b1) {
     float4 flags;             // albedo, normal, ORM, alpha
     float4 toon, shadeTint, inkColor, rimTint;
 };
+cbuffer HudParams : register(b3) { float4 blockEffects; };
 cbuffer ShadowPass : register(b2) { uint cascadeIndex; float3 padding; };
 Texture2D<float> shadows : register(t0);
 Texture2D<float4> albedo : register(t1);
@@ -103,13 +105,19 @@ RasterData MainVS(Attribute a) {
         o.screen.z+=z*.00002;
     }
     o.uv=a.uv;
+    if(params.z==18 || params.z==19){
+        // Fixed voxels use continuous world coordinates. A carried block uses
+        // its own axes, so its grain stays put while it turns or tumbles.
+        float3 q=params.z==18 ? o.world : a.p*float3(length(a.tx.xyz),length(a.ty.xyz),length(a.tz.xyz))+1.;
+        o.uv=abs(a.n.y)>.5?q.xz:float2(abs(a.n.x)>.5?q.z:q.x,-q.y);
+    }
     return o;
 }
 struct Quad {float4 p:SV_Position;float2 uv:TEXCOORD;};
 Quad ScreenVS(uint id:SV_VertexID){
     Quad q;
     q.uv=float2((id<<1)&2,id&2);
-    q.p=float4(q.uv*float2(2,-2)+float2(-1,1),0,1);
+    q.p=float4(q.uv*float2(2,-2)+float2(-1,1),1,1);
     return q;
 }
 float3 viewRay(float2 uv) {
@@ -120,7 +128,142 @@ float3 probe(float3 d,float level){
     float2 uv=float2(.5+atan2(d.z,d.x)/(2*PI),acos(clamp(d.y,-1,1))/PI);
     return pow(max(0,environmentMap.SampleLevel(wrapTex,uv,level).rgb),2.2)*shadowY.w;
 }
-float3 sky(float3 d, bool clouds) {
+float spaceNoise(float2 uv){
+    return noise(uv)*.55+noise(uv*2.13)*.26+noise(uv*4.64)*.13+noise(uv*9.8)*.06;
+}
+// Work in angular radius. Sphere intersections, atmosphere and selection
+// use the same direction and apparent size as the simulation's aiming ray.
+float3 celestial(float3 d,int body,float3 bg){
+    float4 sphere=worlds[body];
+    float3 f=sphere.xyz;
+    float facing=dot(d,f);
+    if(facing<=0.)return bg;
+    float radius=max(.000001,sphere.w);
+    float3 tangentRay=d-f*facing;
+    float angle=length(tangentRay);
+    float rim=max(.0016,flightGuide.w*1.8);
+    if(angle>radius*2.15+rim*3.)return bg;
+    float3 x=normalize(cross(f,abs(f.y)>.995?float3(0.,0.,1.):float3(0.,1.,0.)));
+    float3 y=cross(x,f);
+    float2 p=float2(dot(d,x),dot(d,y))/radius;
+    float r=dot(p,p);
+    float2 ring=float2(p.x*.961+p.y*.277,p.y*.961-p.x*.277);
+    float rr=length(ring*float2(1.,4.1));
+    float bands=smoothstep(1.14,1.22,rr)*(1.-smoothstep(2.04,2.1,rr));
+    if(r<1.){
+        float z=sqrt(max(0.,1.-r));
+        float3 n=normalize((d*facing-f)/radius-d*z);
+        float lit=dot(n,normalize(float3(.66,.53,.54)));
+        float lat=n.y*.842+n.z*.54;
+        float2 uv=floor(float2(atan2(n.x,n.z*.842-n.y*.54)*12.+flightEnv.w*.032,asin(clamp(lat,-1.,1.))*12.)*5.)*.2;
+        float terrain=spaceNoise(uv*.32+8.4);
+        float3 surface;
+        if(body==0){
+            surface=lerp(float3(.006,.027,.16),float3(.02,.42,.76),smoothstep(.28,.53,terrain));
+            if(terrain>.5)surface=float3(.78,.65,.34);
+            if(terrain>.52)surface=lerp(float3(.042,.39,.148),float3(.42,.72,.25),smoothstep(.55,.74,terrain));
+            if(terrain>.7)surface=float3(.51,.42,.26);
+            if(terrain>.76||abs(lat)>.89+.086*noise(uv))surface=float3(.88,.94,1.);
+            float clouds=spaceNoise(uv*float2(.185,.53)+float2(flightEnv.w*.006,12.7));
+            surface=lerp(surface,float3(.89,.97,1.),smoothstep(.55,.72,clouds)*.88);
+        }else if(body==1){
+            float stripes=noise(float2(floor((lat+.043*terrain)*47.),3.1));
+            surface=lerp(float3(.42,.079,.022),float3(1.52,.95,.44),stripes)*(.67+.54*terrain);
+        }else if(body==2){
+            surface=lerp(float3(.06,.018,.15),float3(.79,.41,.92),smoothstep(.24,.73,terrain));
+            if(terrain>.67)surface=float3(1.32,.65,.59);
+        }else{
+            surface=lerp(float3(.018,.18,.32),float3(.59,1.,1.18),smoothstep(.31,.58,terrain));
+            if(terrain>.6||abs(lat)>.76)surface=float3(.88,.98,1.19);
+        }
+        surface*=.14+1.33*max(lit,0.);
+        if(body==0&&lit<0.&&terrain>.52&&hash(uv)>.938)surface+=float3(.74,.4,.12)*.52;
+        float3 air=body==1?float3(1.1,.55,.14):body==2?float3(.62,.23,1.):float3(.19,.61,1.1);
+        surface+=air*pow(1.-z,2.7)*(.42+.71*smoothstep(-.42,.28,lit));
+        bg=lerp(bg,surface,1.-smoothstep(.989,1.,r));
+    }else if(body==0||body==3)bg+=float3(.08,.41,.95)*exp(-15.*(r-1.));
+    if(body==1&&(ring.y<0.||r>1.))bg=lerp(bg,float3(.95,.61,.33),bands*(.54+.34*sin(rr*52.)));
+    bool chosen=abs(flightGuide.y-float(body))<.1;
+    if(chosen||abs(flightGuide.x-float(body))<.1){
+        float edge=abs(angle-radius-rim*.68)/rim;
+        float3 hue=chosen?float3(.015,2.2,.42):float3(2.5,2.5,2.5);
+        bg=lerp(bg,hue,1.-smoothstep(.42,.94,edge))+hue*.23*exp(-.85*edge);
+    }
+    return bg;
+}
+float3 outerSpace(float3 d){
+    float2 q=float2(atan2(d.x,-d.z),asin(clamp(d.y,-1.,1.)));
+    float veil=spaceNoise(q*4.2);
+    float dust=exp(-4.*abs(d.y+d.x*.43-.25+veil*.28));
+    float3 bg=float3(.002,.004,.016)+lerp(float3(.025,.065,.13),float3(.19,.05,.27),veil)*dust*veil*veil;
+    float2 uv=q*159.;
+    float chance=hash(floor(uv));
+    float dist=length(frac(uv)-.5);
+    float size=chance>.997?.32:.143;
+    float brightness=step(.952,chance)*(1.-smoothstep(.01,size,dist));
+    bg+=lerp(float3(.43,.65,1.),float3(1.,.87,.68),hash(floor(uv)+3.9))*brightness*(chance>.997?3.:1.1);
+    float gleam=max(0.,dot(d,normalize(float3(.57,.34,-1.))));
+    bg+=float3(1.,.8,.55)*(.032*pow(gleam,13.)+.43*pow(gleam,340.)+4.*smoothstep(.9993,.99956,gleam));
+    if(flightEnv.z>.001){
+        // A fixed angular track and staggered phase make individual star
+        // trails flow outwards instead of flashing randomly between frames.
+        float2 a=float2(dot(d,rightTan.xyz),dot(d,upTan.xyz));
+        float theta=atan2(a.y,a.x)*63.;
+        float radius=length(a);
+        float seed=hash(float2(floor(theta),30.));
+        float thread=1.-smoothstep(.012,.17,abs(frac(theta)-.5));
+        float travel=frac(seed*37.-flightEnv.w*(.58+seed)+log(max(radius,.01))*.59);
+        float streak=smoothstep(.71,.995,travel)*thread*smoothstep(.12,.65,radius)*step(.26,seed);
+        bg+=flightEnv.z*(float3(.025,.118,.28)*radius+streak*lerp(float3(.24,.67,1.55),float3(1.4,1.94,2.35),seed));
+    }
+    int nearest=int(flightGuide.z+.5);
+    for(int i=0;i<4;++i)if(i!=nearest)bg=celestial(d,i,bg);
+    return celestial(d,nearest,bg);
+}
+float3 highCloud(float3 d,float3 eyePos){
+    float2 drift=eyePos.xz*.0022+eyePos.y*float2(.0024,.0043)+flightEnv.w*float2(.011,.027);
+    float2 uv=d.xy*2.36+d.zy*.82+drift;
+    float v=spaceNoise(uv)+.26*noise(uv*5.4+flightEnv.w*.061);
+    return lerp(float3(.26,.42,.65),float3(1.21,1.34,1.43),smoothstep(.18,.93,v));
+}
+// Survival sky. Project stars from view direction so they stay fixed while the player turns.
+float3 terraSky(float3 d,bool clouds){
+    float h=max(0.,d.y),night=skyCycle.x,gold=skyCycle.y;
+    float3 c=lerp(horizonFog.rgb,zenithScatter.rgb,pow(min(1.,h*1.34),.52));
+    if(night<0.)return c;
+    float3 dayDir=normalize(float3(skyCycle.z,.12+.84*skyCycle.w,-.42));
+    float light=clamp(dot(dayDir,d),0.,1.);
+    if(night>0.&&h>.015){
+        float3 moon=normalize(float3(-skyCycle.z,.12-.84*skyCycle.w,-.42));
+        float facing=clamp(dot(moon,d),0.,1.);
+        float disc=smoothstep(.99822,.99854,facing);
+        float3 delta=d-moon;
+        float shade=smoothstep(.054,.06,length(delta-float3(.029,-.023,.012)));
+        float lunar=.04*pow(facing,24.)+.21*pow(facing,264.)+disc*(.09+shade*2.7);
+        float3 stars=float3(0.,0.,0.);
+        if(clouds){
+            float2 uv=d.xz*145./(.86+h);
+            float seed=hash(floor(uv));
+            float size=seed>.996?.31:.173;
+            float strength=step(.957,seed)*(1.-smoothstep(.01,size,length(frac(uv)-.5)));
+            stars=lerp(float3(.32,.56,1.),float3(1.,.78,.51),hash(floor(uv)+5.1))*strength*(1.-disc);
+        }
+        c+=(stars+float3(.61,.8,1.)*lunar)*night*night*smoothstep(.015,.15,h);
+    }
+    c+=float3(1.,.27,.05)*gold*pow(light,6.)*exp(-h*3.)*.82;
+    c+=sunlightCloud.rgb*(1.-night)*(.17*pow(light,4.)+.44*pow(light,36.)+.0014/(1.001-light)+6.*smoothstep(.99873,.99894,light));
+    if(clouds&&h>.002){
+        float2 p=d.xz*float2(1.65,3.2)/(h+.055)+eyeTime.w*.003;
+        float f=noise(p)*.54+noise(p*2.2)*.28+noise(p*4.8)*.13+noise(p*11.)*.05;
+        float alpha=smoothstep(.49,.72,f)*smoothstep(.02,.15,h);
+        float3 lit=lerp(float3(.78,.82,.91),float3(1.,.36,.18),gold)+light*light*sunlightCloud.rgb*.62;
+        float3 cloud=lerp(lit,float3(.26,.27,.44),smoothstep(.5,.85,f));
+        c=lerp(c,lerp(cloud,float3(.036,.066,.13),night),alpha*.85);
+    }
+    return lerp(c,float3(.008,.014,.031),smoothstep(3.,14.,-eyeTime.y-d.y*45.));
+}
+float3 lowerSky(float3 d,bool clouds){
+    if(skyCycle.x<0.||dot(skyCycle.zw,skyCycle.zw)>.5)return terraSky(d,clouds);
     if(shadowY.w>0)return probe(d,clouds?0:2);
     float h=max(d.y,0);
     float light=saturate(dot(d,sunPower.xyz));
@@ -140,12 +283,26 @@ float3 sky(float3 d, bool clouds) {
     c+=sun*(.0022/(gap+.0016)+9*(1-smoothstep(.00105,.00121,gap)));
     return c;
 }
+float3 sky(float3 d, bool clouds){
+    float vapor=flightEnv.x,escape=flightEnv.y;
+    if(escape>=.9999)return outerSpace(d);
+    if(vapor<=0.&&escape<=0.)return lowerSky(d,clouds);
+    float3 cloudColor=highCloud(d,eyeTime.xyz);
+    if(escape>0.){
+        float billow=cloudColor.g-.88;
+        float coverage=smoothstep(0.,1.,escape-(billow-.16*d.y)*escape*(1.-escape)*2.1);
+        return lerp(cloudColor,outerSpace(d),coverage);
+    }
+    return lerp(lowerSky(d,clouds),cloudColor,vapor);
+}
 float4 SkyPS(Quad q):SV_Target { float3 d=viewRay(q.uv);
-    if(raySettings.w < 0) {
+    if(raySettings.w < 0 && flightEnv.y<=0.) {
         float h=saturate(d.y);
         float cloud=fbm(d.xz*2.1/(h+.09)+eyeTime.w*.001);
         float3 dusk=lerp(float3(.25,.32,.41),float3(.023,.047,.116),sqrt(saturate(h*1.59)));
-        return float4(dusk*(.49+.83*cloud)+float3(.23,.084,.026)*pow(max(0,-d.z),5)*exp(-h*7),1);
+        float3 night=dusk*(.49+.83*cloud)+float3(.23,.084,.026)*pow(max(0,-d.z),5)*exp(-h*7);
+        if(flightEnv.x>0.)night=lerp(night,highCloud(d,eyeTime.xyz),flightEnv.x);
+        return float4(night,1);
     }
     return float4(sky(d,true),1); }
 
@@ -198,6 +355,16 @@ float3 fog(float3 c,float3 view,float distance){
     float l=saturate(dot(-view,sunPower.xyz));
     float density=horizonFog.w+mistVolume.w*step(1.5,display.w);
     float3 haze=mistVolume.rgb*.9+sunlightCloud.rgb*(pow(l,6)*.38+pow(l,32)*zenithScatter.w*6);
+    if(skyCycle.x>=0.&&dot(skyCycle.zw,skyCycle.zw)>.5){
+        float cave=smoothstep(2.,14.,view.y*distance-eyeTime.y);
+        haze=lerp(haze,float3(.008,.014,.031),cave);
+        density=lerp(density,.052,cave);
+    }
+    if(flightEnv.x>.001){
+        float3 bank=highCloud(-view,eyeTime.xyz);
+        c=lerp(c,bank,1-exp(-distance*.046*flightEnv.x));
+        return c;
+    }
     return lerp(c,haze,1-exp(-distance*density));
 }
 float4 MainPS(RasterData i):SV_Target{
@@ -222,7 +389,14 @@ float4 MainPS(RasterData i):SV_Target{
     float3 base=baseRough.rgb;
     float rough=baseRough.w,metal=params.x,ao=1;
     if(params.z==13) uv=pos.xz*.218;
-    float4 tex=albedo.Sample(wrapTex,uv);
+    bool voxel=params.z==18||params.z==19;
+    float2 sampleUV=uv;
+    if(voxel){
+        float2 f=frac(uv*128.);
+        float2 edge=max(fwidth(uv)*128.,.17);
+        sampleUV+=(saturate(f/edge)-saturate((1-f)/edge)+1.-2*f)/256.;
+    }
+    float4 tex=albedo.Sample(wrapTex,sampleUV);
     if(flags.x>0)base*=pow(max(tex.rgb,0),2.2);
     clip(flags.w*lerp(1,tex.a,flags.x)-hash(floor(i.screen.xy))*.9999);
     if(flags.z>0){
@@ -238,6 +412,10 @@ float4 MainPS(RasterData i):SV_Target{
         float s=sign(du.x*dv.y-du.y*dv.x);
         float3 nt=normals.Sample(wrapTex,uv).xyz*2-1;
         if(dot(t,t)>.0000000001 && dot(b,b)>.0000000001)n=normalize(n*nt.z+s*(normalize(t)*nt.x+normalize(b)*nt.y));
+    }
+    if(voxel && params.z==18 && shallowAccent.w==1){
+        float patchTone=noise(pos.xz*.085+pos.y*.014);
+        base*=lerp(float3(.71,.90,.97),float3(1.21,1.07,.78),patchTone);
     }
     float damp=0;
     if(params.z==13){
@@ -372,6 +550,31 @@ float4 MainPS(RasterData i):SV_Target{
         surface+=sunlightCloud.rgb*(pow(spec,510)*6+.41*pow(spec,36))*shadow;
         return float4(fog(surface,v,dist),1);
     }
+    if(params.z==20){
+        // Quantized world coordinates keep highlights stable across merged
+        // shoreline strips and avoid adding a reflection pass on low-end GPUs.
+        float2 q=floor(pos.xz*float2(4,7))/float2(4,7);
+        float time=eyeTime.w;
+        float a=noise(q*float2(.23,.62)+float2(time*.16,time*.24));
+        float b=noise(q*float2(.51,1.46)-float2(time*.15,time*.41));
+        float nearWeight=1-smoothstep(19.,83.,dist);
+        float ripple=(a*.62+b*.38-.5)*nearWeight;
+        float3 normal=normalize(n+float3(a-.5,0,b-.5)*(.21*nearWeight));
+        float3 ray=reflect(-v,normal);
+        float rim=pow(1-saturate(dot(normal,v)),3);
+        float light=shadowPCF(pos,n);
+        float day=saturate(sunPower.w*.52);
+        float3 ocean=lerp(float3(.008,.164,.295),float3(.018,.425,.436),shallowAccent.w);
+        ocean=lerp(ocean,float3(.016,.282,.441),.36+.31*sin(pos.x*.088+pos.z*.047+time*.28));
+        ocean*=1+ripple*.77;
+        float3 skyTint=lerp(horizonFog.rgb,zenithScatter.rgb,saturate(ray.y));
+        float3 surface=lerp(ocean,skyTint,.07+.42*rim);
+        surface*=(.23+.77*day)*(.64+.36*light);
+        float glint=pow(saturate(dot(ray,sunPower.xyz)),160);
+        surface+=sunlightCloud.rgb*day*light*glint*.95;
+        surface+=float3(.22,.55,.56)*smoothstep(.27,.385,ripple)*(.28+.72*day)*light;
+        return float4(fog(surface,v,dist),1);
+    }
     rough=clamp(rough,.09,1);
     float shadow=shadowPCF(pos,n);
     [branch] if(raySettings.x>0 && raySettings.z>0 && dist<raySettings.y && dot(n,sunPower.xyz)>0) {
@@ -380,6 +583,17 @@ float4 MainPS(RasterData i):SV_Target{
     float hemi=.48+.52*saturate(n.y*.5+.5);
     float3 color=base*ambientFill.rgb*ambientFill.w*hemi*ao*(1-.62*metal);
     color+=directBRDF(n,v,sunPower.xyz,base,rough,metal)*sunlightCloud.rgb*sunPower.w*shadow*2.52;
+    if(skyCycle.x>=0.&&dot(skyCycle.zw,skyCycle.zw)>.5)
+        color*=1.-smoothstep(2.,14.,-pos.y)*.56;
+    if(skyCycle.x<0.){
+        float d=dist;
+        float cone=smoothstep(.76,.98,dot(-v,forwardFar.xyz));
+        float beam=cone*(1.-smoothstep(3.,18.,d))*smoothstep(3.,21.,-eyeTime.y);
+        float2 q=pos.xz+pos.y*float2(.49,.36);
+        float phase=sin(q.x*2.1+eyeTime.w)+sin(q.y*1.78-eyeTime.w*.8)+sin(dot(q,float2(2.9,1.4))+eyeTime.w*.42);
+        float ripple=(1.-smoothstep(.04,.26,abs(phase)))*(1.-smoothstep(0.,24.,-pos.y));
+        color+=base*float3(.36,.83,1.)*(.3+.7*max(dot(n,v),0.))*(.09+beam*1.12+ripple*.39);
+    }
     float3 r=reflect(-v,n);
     [branch] if(raySettings.x>0 && rough<=raySettings.w && dist<raySettings.y){
         float3 F0=lerp(.04,base,metal);
@@ -391,10 +605,12 @@ float4 MainPS(RasterData i):SV_Target{
         float3 F=F0+(max(1-rough,F0)-F0)*pow(1-saturate(dot(n,v)),5);
         color+=ao*(probe(r,rough*8)*F+probe(n,7)*base*(1-metal)*.38);
     }else color+=lerp(.04,base,metal)*lerp(.4,.045,rough)*lerp(horizonFog.rgb,zenithScatter.rgb,saturate(r.y))*ao;
+    if(voxel&&shallowAccent.w==2)color+=base*metal*1.72;
     if(params.z==2)color+=base*.46*saturate(dot(-n,sunPower.xyz));
     [loop] for(int j=0;j<(int)display.z;j++){
         Light lt=lights[j];
         float3 dir=lt.positionRange.xyz-pos;
+        [branch] if(dot(dir,dir)>=lt.positionRange.w*lt.positionRange.w || dot(n,dir)<=0)continue;
         float len=max(.001,length(dir));dir/=len;
         float falloff=saturate(1-len/lt.positionRange.w);
         float cone=lt.radianceCos.w< -1?1:smoothstep(lt.radianceCos.w,min(1,lt.radianceCos.w+.08),dot(-dir,lt.axis.xyz));
@@ -522,6 +738,19 @@ float4 ResolvePS(Quad i):SV_Target {
         c+=.024*(hash(floor(i.p.xy)+frac(eyeTime.w))-.5);
         c+=float3(.006,.012,.026)*(1-saturate(luminance(c)*3));
     }
-    float4 hud=overlay.SampleLevel(clampTex,uv,0);
+    float4 hud=overlay.Load(int3(i.p.xy,0));
+    if(blockEffects.x>0){
+        // GDI text and panels write RGB, leaving the alpha byte unspecified.
+        hud.a=any(hud.rgb>0) ? 245.0/255 : blockEffects.y;
+        if(hud.a==0 && blockEffects.z>0){
+            float radius=length((uv-.5)*float2(display.y/display.x,1));
+            hud.a=(221.0/255)*blockEffects.z*smoothstep(0,1,(radius-.345)*13);
+            if(hud.a>0)hud.rgb=float3(4,11,19)/255;
+        }
+        if(blockEffects.w>0){
+            float rim=smoothstep(.43,1.25,length((uv-.5)*2));
+            c=lerp(c,float3(.92,.052,.033),blockEffects.w*(.048+.75*rim));
+        }
+    }
     return float4(saturate(c)*(1-hud.a)+hud.rgb,1);
 }

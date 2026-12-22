@@ -1,4 +1,5 @@
 // WebAssembly ABI. Large buffers stay in linear memory, JSON carries metadata.
+#include "blocks.hpp"
 #include "geometry.hpp"
 #include <emscripten.h>
 namespace hn {
@@ -11,7 +12,9 @@ template <class T> double address(const T* p) {
 }
 J start(const J& save) {
     scene.reset();
+    float aspect = world ? world->viewportAspect : 1.6f;
     world = std::make_unique<World>(original, path("/game"), save);
+    world->setViewportAspect(aspect);
     scene = std::make_unique<Scene>(*world);
     local = "";
     scene->prepareAvatars();
@@ -65,7 +68,41 @@ J collect(float aspect, int height) {
         pixels = w.draw2(fw, fh);
         flat = A{address(pixels.data()), fw, fh};
     }
+    // Per-frame drawing data stays separate from gameplay state and snapshots.
+    J raidMap;
+    if(w.yard && !w.yard->inScene() && !w.yard->bagOpen && !w.yard->palette && !w.paused) {
+        raidMap=J::list();
+        auto polygon=[&](int color,std::initializer_list<V> vertices){
+            A points{"p",color};
+            points.reserve(2+vertices.size()*2);
+            for(auto p:vertices){points.push_back(p.x);points.push_back(p.z);}
+            raidMap.push(std::move(points));
+        };
+        auto circle=[&](int color,V p,float radius,bool ring){
+            raidMap.push(A{"c",color,p.x,p.z,radius,ring});
+        };
+        auto label=[&](int color,V p,int px,const string& title){
+            raidMap.push(A{"t",color,p.x,p.z,px,title});
+        };
+        w.yard->drawRaidMap(w,polygon,circle,label);
+    }
+    J call=J::list(),quests=J::list(),trail=J::list();
+    if(w.yard){
+        V waypoint=w.yard->trailPin(w,aspect);
+        if(waypoint.z!=0)trail=A{waypoint.x,waypoint.y,waypoint.z};
+        V b=w.yard->guardCall(w,aspect);
+        if(b.z>0)call=A{b.x,b.y,BlockYard::guardCry};
+        if(w.yard->quests.open)for(auto& entry:BlockYard::journal)quests.push(A{entry.title,entry.hint});
+    }
+    J raidPins=J::list();
+    if(w.yard && w.yard->raidWave){
+        for(const auto& pin:w.yard->raidPins(w,aspect))
+            raidPins.push(A{pin.x,pin.y,pin.labelX,pin.meters});
+    }
     return {{"flat", flat},
+            {"guardCall",std::move(call)},{"questList",std::move(quests)},{"trailPin",std::move(trail)},
+            {"raidPins",std::move(raidPins)},
+            {"raidMap", std::move(raidMap)},
             {"frame", w.frame},
             {"look", A{w.pitch, w.yaw}},
             {"cinematic", w.shot.has("sequence")},
@@ -85,7 +122,7 @@ J collect(float aspect, int height) {
             {"won", w.won},
             {"objective", w.objective},
             {"hud", w.hud},
-            {"state", w.state},
+            {"state", w.state},{"immersed",w.immersed(cam.eye)},{"seaShade",w.seaShade(cam.eye)},
             {"stream", w.streamInfo()}};
 }
 J execute(const J& op) {
@@ -101,8 +138,31 @@ J execute(const J& op) {
     }
     require(world != nullptr, "Not initialized");
     auto& w = *world;
+    if (name == "viewport") {
+        w.setViewportAspect(op.num("aspect"));
+        return true;
+    }
+    if (name == "tradeCatalog" && w.yard) {
+        // Only public item names. A buyer's stock is private to their own session.
+        J names=A{};
+        for(int k=0;k<BlockYard::Count;++k)names.push(BlockYard::itemLabel(k));
+        return names;
+    }
+    if (name == "raidBest" && w.yard) {
+        w.yard->mergeRaidBest(w, BlockYard::RaidScore::read(op));
+        return true;
+    }
     if (name == "reset") return start({});
     if (name == "restore") return start(op.at("snapshot"));
+    if (name == "peerPose" && !local.empty() && w.yard && w.state.yes("multiplayer")) {
+        auto& players=op.at("players");
+        if(players.has(local)){
+            w.remote=players;
+            w.player.feet=vec(players.at(local).at("at"));
+        }
+        w.look(op.at("look"));
+        return true;
+    }
     if (name == "replica") {
         local = op.str("id");
         w.replicate(op.at("packet"), local);
@@ -126,6 +186,8 @@ J execute(const J& op) {
         auto& m = op.at("move");
         Input input{m[0].f(), m[1].f(), op.yes("sprint"), op.yes("jump"), op.yes("use")};
         input.gHeld = op.yes("holdG");
+        input.fireHeld = op.yes("holdFire");
+        input.scopeHeld = op.yes("holdScope");
         input.eHeld = op.yes("holdE");
         input.push = op.yes("push");
         input.wheel = std::clamp(op.integer("wheel"), -8, 8);

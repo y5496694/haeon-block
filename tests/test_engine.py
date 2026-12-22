@@ -207,6 +207,22 @@ class Engine(unittest.TestCase):
         legacy.write_text(json.dumps(snapshot), encoding="utf-8")
         self.media(dict(op="step", frames=1), extra=("--load", legacy), fail=True)
 
+    def test_block_damage_display(self):
+        self.template("blockyard")
+        save = self.base / "damage.json"
+        snapshot = self.media(dict(op="step", frames=1))["snapshot"]
+        snapshot["blocks"]["bearings"] = [[90, 44], [-45, 21]]
+        snapshot["state"]["damageArcs"] = [[90, 98, 20, 8, 1], [-45, 98, 15, 5, .6]]
+        save.write_text(json.dumps(snapshot), encoding="utf-8")
+        visible = self.media(dict(op="step", frames=1), extra=("--load", save))["snapshot"]
+        self.assertEqual([cue[0] for cue in visible["state"]["damageArcs"]], [90, -45])
+        save.write_text(json.dumps(visible), encoding="utf-8")
+        expired = self.media(dict(op="step", frames=45), extra=("--load", save))["snapshot"]
+        self.assertEqual(expired["state"]["damageArcs"], [])
+        visible["state"]["damageArcs"][0][4] = 2
+        save.write_text(json.dumps(visible), encoding="utf-8")
+        self.media(dict(op="step", frames=1), extra=("--load", save), fail=True)
+
     def test_block_field(self):
         self.template("blockyard")
         def trial(name):
@@ -320,17 +336,19 @@ class Engine(unittest.TestCase):
         self.assertEqual((held["tool"], moved["tool"], selected["tool"]), ("carry", "bat", "hammer"))
         self.assertEqual(moved["count"], placed["count"])
         self.assertEqual(selected["hammerPart"], "beam")
-        wire = self.media(dict(op="block", cmd="slot", slot=3))["snapshot"]["state"]
-        self.assertEqual((wire["tool"], wire["slot"]), ("wire", 3))
+        wire = self.media(dict(op="block", cmd="slot", slot=4))["snapshot"]["state"]
+        self.assertEqual((wire["tool"], wire["slot"]), ("wire", 4))
         touch = self.media(
             dict(op="step", buttons=["Travel"], hover=3),
-            dict(op="step", buttons=["3"]),
+            dict(op="step", buttons=["4"]),
             dict(op="step", buttons=["1", "MMB"]),
             dict(op="step", buttons=["LMB", "Paint6"], hover=2),
         )["snapshot"]
         self.assertAlmostEqual(touch["at"][0], -75)
         self.assertEqual((touch["state"]["hammerPart"], touch["state"]["hammerPaint"]), ("beam", 6))
-        self.media(dict(op="block", cmd="slot", slot=4), fail=True)
+        gun = self.media(dict(op="block", cmd="slot", slot=5))["snapshot"]["state"]
+        self.assertEqual((gun["tool"], gun["slot"], gun["ammo"]), ("gun", 5, 30))
+        self.media(dict(op="block", cmd="slot", slot=6), fail=True)
         self.media(dict(op="block", cmd="slot", slot=1, page=2), fail=True)
         initial, first, target, added, aimed, removed, reconnected, done = replay("wiring")
         self.assertEqual(first["cables"], initial["cables"])
@@ -342,6 +360,19 @@ class Engine(unittest.TestCase):
         self.assertEqual(removed["tool"], "wire")
         self.assertEqual(reconnected["cables"], added["cables"])
         self.assertEqual(done["tool"], "hammer")
+
+    def test_block_castle(self):
+        self.template("blockyard")
+        save = self.base / "fort.json"
+        result = self.cli("simulate", "--ops", "@" + str(self.root / "castle.json"), "--save", save)
+        shooting = result["results"][0]["snapshot"]["state"]
+        self.assertEqual((shooting["soldiers"], shooting["shots"], shooting["ammo"]), (11, 11, 19))
+        self.assertEqual(shooting["zoom"], 1)
+        combat = result["snapshot"]["blocks"]["combat"]
+        self.assertEqual(combat["magazines"], [30, 6, 1, 12, 5])
+        restored = self.media(dict(op="state"), extra=("--load", save))["snapshot"]
+        self.assertEqual(restored["blocks"]["combat"], combat)
+        self.assertEqual(restored["state"]["slot"], 5)
 
     def test_block_events(self):
         self.template("blockyard")

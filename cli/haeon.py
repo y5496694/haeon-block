@@ -221,6 +221,8 @@ def package(root, game, dest, quality, refs):
             out.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(root / rel, out)
             require(file_hash(out) == refs[k]["sha256"], "Asset changed during build")
+        if game.get("blocks", {}).get("castle"):
+            shutil.copytree(HOME / "story", tmp / "game/assets/story")
         write(tmp / "game/game.json", {**bake(game, tmp / "game"), "quality": quality})
         hashes = {p.relative_to(tmp).as_posix(): file_hash(p) for p in tmp.rglob("*") if p.is_file()}
         manifest = {"version": VERSION, "revision": game["revision"], "sha256": hashes}
@@ -261,6 +263,25 @@ def check_save(s, game):
             # Earlier block saves only contain scalar readings. Rebuild the meter from
             # live parts on restore, but validate the typed rows if present in a snapshot.
             scalar = s[k].copy()
+            # Planet readings give a world-space direction and the sine of the apparent angular radius.
+            for i in range(4):
+                key = f"planet{i}"
+                if key in scalar:
+                    reading = scalar.pop(key)
+                    check(reading, "v4", "save.state." + key)
+                    require(0 <= reading[3] <= 1, "Invalid planet radius")
+            death = scalar.pop("deathPoint", None)
+            if death is not None:
+                check(death, "v3", "save.state.deathPoint")
+            if "damageArcs" in scalar:
+                # At most two world bearings are retained between hits.
+                arcs = scalar.pop("damageArcs")
+                require(isinstance(arcs, list) and len(arcs) <= 2, "Invalid damage arcs")
+                for cue in arcs:
+                    check(cue, "v5", "save.state.damageArcs")
+                    angle, radius, span, width, alpha = cue
+                    require(-181 <= angle <= 181 and 0 < radius <= 128 and 0 <= span <= 24
+                            and 0 <= width <= 12 and 0 <= alpha <= 1, "Invalid damage cue")
             if "batteries" in scalar:
                 rows = scalar.pop("batteries")
                 check(rows, "batteryReadings", "save.state.batteries")
@@ -331,7 +352,7 @@ def commands(a, game, base):
         ops.append({"op": "capture", "path": a.out, **({"warmup": a.warmup} if a.warmup else {})})
     elif a.cmd == "benchmark":
         check(a.frames, "ticks")
-        ops.append({"op": "benchmark", "frames": a.frames})
+        ops.append({"op": "benchmark", "frames": a.frames, "tick": a.tick})
     if a.load and a.cmd == "send":
         s = read(a.load)
         check_save(s, game)
@@ -1804,6 +1825,7 @@ def parser():
         if name == "capture":
             add("--warmup", type=int, default=0, help="Additional draws before the captured frame")
         if name == "benchmark":
+            add("--tick", action="store_true", help="Advance the simulation and HUD on each measured frame")
             add("--frames", type=int, default=120)
     return p, table
 

@@ -67,7 +67,7 @@ game = {
     "hud": {"objective": "해온 블럭 제작소"},
     "materials": {k: {"color": v, "roughness": 0.61} for k, v in colors.items()},
     "blocks": {
-        "parts": [], "wires": [], "extent": 160, "sunlight": 1,
+        "parts": [], "wires": [], "extent": 264, "castle": True, "sunlight": 1,
         "waterCenter": [0, 0.87, 79], "waterSize": [78, 124], "testHill": [72, 9, 0],
     },
 }
@@ -77,7 +77,7 @@ objects["foundation"] = {
     "kind": "box",
     "mat": "dock",
     "at": [0, -0.305, 0],
-    "size": [324, 0.6, 324],
+    "size": [532, 0.6, 532],
     "body": "static",
 }
 
@@ -329,8 +329,8 @@ for k, v in objects.items():
     for row in v.get("instances", [])[gantryStart.get(k, 0) :]:
         row[1] = round(row[1] * 0.78, 4)
         row[4] = round(row[4] * 0.78, 4)
-for x in [-32, -21, 20, 31, 42]:
-    z = -165
+for x in [-99, -88, 89, 100, 111]:
+    z = -184
     batch("deep", x, 4, z, 10.9, 8, 9)
     batch("light", x, 8.33, z, 11.03, 0.69, 9.29)
     batch("orange", x, 6.7, z + 4.6, 11, 0.47, 0.14)
@@ -341,7 +341,8 @@ for x in [-32, -21, 20, 31, 42]:
 for s in [-1, 1]:
     for i in range(-40, 41):
         c = "light" if i % 2 else "orange"
-        batch(c, i * 4, 0.5, 161 * s, 3.98, 1, 0.64)
+        if s > 0 or abs(i) > 3:
+            batch(c, i * 4, 0.5, 161 * s, 3.98, 1, 0.64)
         batch(c, 161 * s, 0.5, i * 4, 0.64, 1, 3.98)
     for x in [165 * s]:
         for j in range(4):
@@ -373,7 +374,7 @@ for s in [-1, 1]:
         batch("bulb", x - 2.8 * s, 10.19, z, 1.76, 0.15, 0.8)
 for i in range(68):
     a = i * math.tau / 68
-    x, z = math.cos(a) * rng.uniform(268, 321), math.sin(a) * rng.uniform(264, 320)
+    x, z = math.cos(a) * rng.uniform(303, 358), math.sin(a) * rng.uniform(303, 358)
     height = rng.uniform(11, 36)
     batch("mount", x, height * 0.17 - 3, z, 44, height * 1.5, 44, kind="column")
     if i % 3 == 0:
@@ -383,6 +384,8 @@ for i in range(137):
     r = rng.uniform(172, 211) / max(abs(math.cos(a)), abs(math.sin(a)))
     x, z = math.cos(a) * r, math.sin(a) * r
     h = rng.uniform(3, 10)
+    if abs(x) < 54 and z < -155:
+        continue
     batch("wood", x, h * 0.3, z, 0.52, h * 0.65, 0.52)
     for j in range(3):
         batch(
@@ -395,18 +398,38 @@ for i in range(137):
             h * (0.59 - j * 0.08),
             kind="column",
         )
-batch("ground", 0, -0.6, 0, 680, 0.8, 680, shadow=False)
+# The north road crosses the old perimeter and continues through the gate.
+for z in range(-50, -247, -4):
+    stripe(0, z, 12, 3.97, "tile" if (z + 50) % 8 else "dock")
+    for side in (-1, 1):
+        stripe(side * 6.2, z, .26, 3.97, "yellow")
+        if z > -140 and z % 16 == -50 % 16:
+            batch("dark", side * 7, 1.25, z, .28, 2.5, .28)
+            batch("bulb", side * 7, 2.65, z, .54, .52, .54)
+for z in (-192, -212, -232):
+    for side in (-1, 1):
+        stripe(side * 22.75, z, 32.5, 5, "post")
+for x in (-33, 33):
+    stripe(x, -212, 5, 65, "post")
+batch("ground", 0, -0.6, 0, 780, 0.8, 780, shadow=False)
 for name, tone, decay in [
     ("click", 864, 30),
     ("crack", 112, 8),
     ("hammer", 411, 15),
     ("deny", 197, 19),
+    ("shot", 135, 18), ("blast", 69, 9), ("reload", 620, 40),
 ]:
     with wave.open(str(home / "assets" / (name + ".wav")), "wb") as sound:
         sound.setparams((1, 2, 22050, 0, "NONE", ""))
 
         def ping(i, name=name, tone=tone, decay=decay):
             t = i / 22050
+            if name in ("shot", "blast", "reload"):
+                if name == "reload":
+                    t = t if t < .17 else t - .17
+                noise = rng.uniform(-1, 1) * math.exp(-t * (8 if name == "blast" else 28))
+                return int(15000 * math.exp(-decay * t) *
+                           (.58 * math.sin(tone * t * 6.283 * (1 + math.exp(-t * 40))) + noise))
             n = (
                 rng.uniform(-1, 1)
                 * (0.84 if name == "crack" else 0.33)

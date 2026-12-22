@@ -54,7 +54,7 @@ OPS = {
     "trial": "inputs:controls",
     "rival": "samples:ghostpath",
     **ACTIONS,
-    "step": "buttons?:buttonList frames?:ticks move?:v2 look?:v2 jump?:bool use?:bool sprint?:bool push?:bool holdG?:bool holdE?:bool hover?:choiceIndex",
+    "step": "buttons?:buttonList frames?:ticks move?:v2 look?:v2 jump?:bool use?:bool sprint?:bool push?:bool holdFire?:bool holdScope?:bool holdG?:bool holdE?:bool hover?:choiceIndex wheel?:wheelDelta",
     "audit": "",
     "pose": "id:id",
     "wind": "id:id enabled?:bool wind?:v3 gust?:v3 advance?:ticks",
@@ -76,7 +76,7 @@ OPS = {
     "reset": "",
     "reload": "",
     "capture": "path:str warmup?:warmup",
-    "benchmark": "frames?:ticks",
+    "benchmark": "frames?:ticks tick?:bool",
     "quit": "",
 }
 WORLD = """afterglow:bool toon:toon geometryIO:ioworkers rayTextureMB:texmem rayDenoise:filterpasses rayBackend:raymode rayBounces:raydepth rayAccumulate:samples playerSpawns:spawns spawnSpacing:pos geometryPages:pagecount pixelError:pos raytrace:bool rayRange:pos rayBudget:raybudget rayShadows:bool rayRoughness:unit tile:pos rings:rings environment:id ibl:nonneg spawn:v3 look:v2 gravity:pos radius:pos height:pos substeps:substeps iterations:iterations speed:pos sprint:pos jump:pos eye:pos far:pos fov:fov kill_y:num
@@ -109,7 +109,7 @@ TYPES = {
     "gallery": "rigs:ids cells:ids targets:ids radius:pos capacity:count duration:ticks pulse:id wave:id",
     "circuit": "path:path halfWidth:pos laps:count chassis:id wheels:ids lamps:id contact:id cockpit:ids ghost:id wheelbase:pos track:pos radius:pos",
     "project": "blocks:blockYard circuit:circuit gallery:gallery plane:plane sequences:sequences landscape:landscape format:version title:str world:world hud:hud bindings:bindings assets:assets materials:materials prefabs:entities entities:entities cells:cells state:state rules:rules navigation:navigation",
-    "blockYard": "parts:blockParts wires:blockWires extent:pos sunlight:unit waterCenter:v3 waterSize:v2 testHill:v3",
+    "blockYard": "parts:blockParts wires:blockWires extent:pos sunlight:unit waterCenter:v3 waterSize:v2 testHill:v3 castle:bool",
     "blockPart": "id:id kind:blockKind at:v3 velocity:v3 yaw:num paint:blockPaint charge:nonneg fuel:nonneg snap:bool",
     "blockWire": "a:id b:id",
     "batteryReading": "id:id charge:nonneg capacity:pos chargeRate:nonneg drainRate:nonneg netRate:num mounted:bool",
@@ -168,9 +168,9 @@ MAPS = {
     "checks": "test",
 }
 LISTS = {
-    "blockParts": ("blockPart", 0, 256),
-    "blockWires": ("blockWire", 0, 2048),
-    "batteryReadings": ("batteryReading", 0, 256),
+    "blockParts": ("blockPart", 0, None),
+    "blockWires": ("blockWire", 0, None),
+    "batteryReadings": ("batteryReading", 0, None),
     "cameraKeys": ("cameraKey", 1, 4096),
     "actorKeys": ("actorKey", 1, 4096),
     "cues": ("cue", 0, 4096),
@@ -196,10 +196,11 @@ LISTS = {
     "ops": ("op", 0, 10000),
 }
 LIMITS = {
-    "socketIndex": (0, 23),
+    "socketIndex": (0, 63),
     "blockPaint": (0, 6),
-    "beltSlot": (1, 3),
-    "choiceIndex": (0, 19),
+    "beltSlot": (1, 5),
+    "choiceIndex": (0, 700),
+    "wheelDelta": (-8, 8),
     "beltPage": (1, 1),
     "cursor": (0, 216000),
     "ppu": (4, 128),
@@ -226,8 +227,26 @@ LIMITS = {
     "int": (-(2**31), 2**31 - 1),
 }
 ENUM = {
-    "blockKind": "pin brick beam plate deck post weight wheels engine battery control generator solar fuel skids motor propeller boat".split(),
-    "blockCommand": "spawn bond attach detach grab place impact repair wire unwire fuel switch enter exit sun paint scrap select slot bat build aim throw recipe disassemble cancel monitor".split(),
+    "blockKind": "pin brick beam plate deck post weight wheels engine battery control generator solar fuel skids motor propeller boat machinegun".split() + [
+        f"wall{w}x{d}x{h}" for d in (1, 2) for w in (2, 4, 8) for h in (2, 4, 8)
+    ] + [
+        f"floor{w}x{d}x{h}" for h in (1, 2) for w in (1, 2, 4, 8) for d in (2, 4, 8) if w <= d
+    ] + ["door", "window", "fusion", "uranium", "grass", "soil", "rock", "sand", "log", "leaves", "snow",
+         "paving", "steelCube", "lampCube", "glassCube", "markerCube", "ramp1", "ramp2", "ramp3", "ramp4", "ramp6", "ramp8", "workbench", "apple",
+         "plank", "stick", "pebble", "coalOre", "copperOre", "ironOre", "goldOre",
+         "diamondOre", "uraniumOre", "coal", "copper", "ironBar", "goldBar", "diamond",
+         "uraniumBar", "copperBar", "furnace", "industry", "refinery", "hydro", "chest",
+         "bed", "rowboat", "torch", "woodDoor", "tarRoad", "circuit", "plastic",
+         "tar", "oilFuel", "can", "powder", "ammoBox", "rocketShot", "bucket",
+         "waterPail", "oilPail", "seed", "wheat", "potato", "carrot", "bread",
+         "bakedPotato", "repairKit", "screwKit", "wireKit", "club", "rifleKit", "shotKit",
+         "bazookaKit", "pistolKit", "sniperKit", "woodPick", "stonePick", "ironPick", "goldPick",
+         "gemPick", "woodSpade", "stoneSpade", "ironSpade", "goldSpade", "gemSpade", "woodAxe",
+         "stoneAxe", "ironAxe", "goldAxe", "gemAxe", "woodHoe", "stoneHoe", "ironHoe",
+         "goldHoe", "gemHoe", "color0", "color1", "color2", "color3", "color4",
+         "color5", "color6", "ironWheels", "goldWheels", "gemWheels", "ironBoat", "goldBoat",
+         "gemBoat", "ironSkids", "goldSkids", "gemSkids", "miner", "conveyor", "beltUp", "beltDown", "splitter", "merger", "oilRig", "oilTank", "crude", "oilBelt", "oilUp", "oilDown", "carbonFiber", "starframe", "jet" ],
+    "blockCommand": "spawn bond join separate attach detach grab place impact repair wire unwire fuel switch enter exit sun paint scrap select slot bat build aim throw recipe disassemble cancel monitor".split(),
     "scope": ["all", "models", "marked"],
     "curve": ["linear", "smooth", "cut", "spline"],
     "mode2": ["platform", "topdown"],
@@ -278,7 +297,9 @@ def schema():
         if k != "checks":
             defs[k]["propertyNames"] = {"pattern": ID}
     for k, (t, a, b) in LISTS.items():
-        defs[k] = {"type": "array", "items": ref(t), "minItems": a, "maxItems": b}
+        defs[k] = {"type": "array", "items": ref(t), "minItems": a}
+        if b is not None:
+            defs[k]["maxItems"] = b
     for k, e in ENUM.items():
         defs[k] = {"enum": e}
     for k, n in VECTORS.items():
@@ -341,7 +362,7 @@ def check(x, t="project", p="$"):
             check(v, allowed[k], p + "." + k)
         if t in ("op", "action") and x["op"] == "block":
             required = {
-                "spawn": "id kind at", "place": "at", "bond": "id to", "attach": "id stud socket",
+                "spawn": "id kind at", "place": "at", "bond": "id to", "join": "id to", "attach": "id stud socket",
                 "impact": "id velocity", "wire": "id to", "unwire": "id to", "fuel": "id to",
                 "switch": "id on", "paint": "id paint", "sun": "sunlight", "exit": "", "select": "kind",
                 "slot": "slot", "build": "on", "aim": "on", "throw": "",
@@ -363,7 +384,7 @@ def check(x, t="project", p="$"):
             typ, a, b = ("pos" if t == "size" else "num"), VECTORS[t], VECTORS[t]
         else:
             typ, a, b = LISTS[t]
-        need(isinstance(x, list) and a <= len(x) <= b)
+        need(isinstance(x, list) and len(x) >= a and (b is None or len(x) <= b))
         for i, v in enumerate(x):
             check(v, typ, p + f"[{i}]")
     elif t in ENUM:
@@ -476,13 +497,12 @@ def compile_project(root, raw):
                 "The block workshop requires its own player controls")
         names = {b["id"]: b for b in yard["parts"]}
         require(len(names) == len(yard["parts"]), "Duplicate block ID")
-        ports = {"battery", "engine", "generator", "control", "wheels", "solar", "motor", "boat"}
+        ports = {"battery", "engine", "generator", "fusion", "control", "wheels", "solar", "motor", "boat", "machinegun"}
         seen = set()
         for wire in yard.get("wires", []):
             a, b = sorted((wire["a"], wire["b"]))
             require(a != b and (a, b) not in seen, "Duplicate or self-connected wire")
             require(all(names.get(k, {}).get("kind") in ports for k in (a, b)), "Invalid wire terminals")
-            require(math.dist(names[a]["at"], names[b]["at"]) <= 13.001, "Wire exceeds 13 m")
             seen.add((a, b))
     game = copy.deepcopy(raw)
     for k in "assets hud materials prefabs cells rules state".split():

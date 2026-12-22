@@ -79,6 +79,14 @@ class WindowsClient {
                 headers.push_back(wchar_t(c));
         }
         headers += L"\r\n";
+        client.survival=bool(w.yard)&&pathQuery==L"/survival";
+        if(client.survival){
+            std::random_device random;
+            headers+=L"X-Haeon-Window: ";
+            for(int i=0;i<24;++i)headers.push_back(L"0123456789abcdef"[random()%16]);
+            headers+=L"\r\n";
+            WinHttpSetTimeouts(session.value,1200,1600,2000,7000);
+        }
         auto initial = exchange(client.request(w));
         client.receive(w, initial);
         resumed = J::parse(initial).yes("resumed");

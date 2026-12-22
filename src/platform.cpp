@@ -145,16 +145,29 @@ const void* Hud::race(const World& w) {
                    coal = RGB(13, 20, 27), red = RGB(255, 80, 52);
     auto x = [&](float v) { return LONG(roundf(v * scale)); };
     auto text = [&](float left, float top, const string& str, int px, COLORREF tint, int alignment = 0,
-                    bool italic = false, bool outline = false) {
-        int k = px + 1000 + (italic ? 500 : 0);
+                    bool italic = false, bool outline = false, float maxWidth = 0) {
+        const bool korean = w.yard && std::any_of(str.begin(), str.end(), [](unsigned char ch){return ch >= 128;});
+        int k = px + 1000 + (italic ? 500 : 0) + (korean ? 2000 : 0);
         if (!fonts.contains(k))
             fonts[k] = CreateFontW(-std::max(10L, x(float(px))), 0, 0, 0, px >= 18 ? 800 : 600, italic, FALSE,
                                    FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-                                   ANTIALIASED_QUALITY, DEFAULT_PITCH, L"Bahnschrift");
+                                   ANTIALIASED_QUALITY, DEFAULT_PITCH, korean ? L"Malgun Gothic" : L"Bahnschrift");
         auto old = SelectObject(dc, fonts[k]);
         auto label = wide(str);
         SIZE b{};
         GetTextExtentPoint32W(dc, label.c_str(), int(label.size()), &b);
+        // GDI clamps fonts to ten pixels on small windows. Measure the
+        // resulting glyphs so inventory captions stay inside their own slot.
+        if(maxWidth>0&&b.cx>x(maxWidth)){
+            SIZE dots{};
+            GetTextExtentPoint32W(dc,L"…",1,&dots);
+            int fit=0;
+            GetTextExtentExPointW(dc,label.c_str(),int(label.size()),std::max(0L,x(maxWidth)-dots.cx),&fit,nullptr,&b);
+            label.resize(fit);
+            while(!label.empty()&&label.back()==L' ')label.pop_back();
+            label+=L"…";
+            GetTextExtentPoint32W(dc,label.c_str(),int(label.size()),&b);
+        }
         int p = x(left) - alignment * b.cx / 2;
         if (outline) {
             SetTextColor(dc, RGB(12, 28, 42));
@@ -171,6 +184,12 @@ const void* Hud::race(const World& w) {
         SelectObject(dc, old);
     };
     auto block = [&](float l, float t, float r, float b, COLORREF tint, float slant = 0) {
+        if (slant == 0 && w.yard) {
+            RECT bounds{x(l), x(t), x(r), x(b)};
+            SetDCBrushColor(dc,tint);
+            FillRect(dc, &bounds, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
+            return;
+        }
         POINT pts[] = {{x(l + slant), x(t)}, {x(r + slant), x(t)}, {x(r), x(b)}, {x(l), x(b)}};
         auto brush = CreateSolidBrush(tint);
         auto a = SelectObject(dc, brush), q = SelectObject(dc, GetStockObject(NULL_PEN));
@@ -325,6 +344,13 @@ const void* Hud::race(const World& w) {
     return bits;
 }
 const void* Hud::draw(const World& w) {
+    if (w.yard && !w.hud && !w.paused && !w.yard->palette) {
+        if (cache == "hidden") return nullptr;
+        cache = "hidden";
+        blockEffects = {};
+        std::memset(bits, 0, size_t(width) * height * 4);
+        return bits;
+    }
     auto& h = w.data.at("hud");
     string msg = w.caption();
     int count = int(w.state.num(h.str("counter", "score")));
@@ -335,10 +361,11 @@ const void* Hud::draw(const World& w) {
         auto& e = w.entities.at(target.text());
         if (e.loaded && e.visible) id += e.id;
     }
-    if (w.yard) id += w.state.dump();
+    if (w.yard) id += w.state.dump() + (w.yard->desktopFullscreen ? "full" : "window");
     if ((w.yard || w.settings().yes("afterglow") || w.data.has("circuit")) && !w.won) id += std::to_string(w.frame);
     if (id == cache) return nullptr;
     cache = id;
+    blockEffects = {};
     std::memset(bits, 0, size_t(width) * height * 4);
     if (!w.hud && !(w.yard && (w.paused || w.yard->palette))) return bits;
     if (w.yard || w.settings().yes("afterglow") || w.data.has("circuit")) return race(w);
@@ -619,6 +646,33 @@ void Window::lock(bool yes) {
     }
     dx = dy = 0;
 }
+void Window::toggleFullscreen() {
+    // Borderless on the window's own monitor. No display mode changes.
+    RECT bounds{};
+    LONG_PTR style=windowStyle;
+    if (!fullscreen) {
+        MONITORINFO monitor{};
+        monitor.cbSize=sizeof(monitor);
+        if (!GetMonitorInfoW(MonitorFromWindow(handle, MONITOR_DEFAULTTONEAREST), &monitor) ||
+            !GetWindowRect(handle, &windowBounds)) return;
+        windowStyle=GetWindowLongPtrW(handle, GWL_STYLE);
+        style=(windowStyle & ~LONG_PTR(WS_OVERLAPPEDWINDOW)) | WS_POPUP;
+        bounds=monitor.rcMonitor;
+    } else {
+        bounds=windowBounds;
+    }
+    bool capture=locked;
+    if (capture) lock(false);
+    auto previous=SetWindowLongPtrW(handle, GWL_STYLE, style);
+    if (previous && SetWindowPos(handle, HWND_TOP, bounds.left, bounds.top, bounds.right-bounds.left,
+                                 bounds.bottom-bounds.top, SWP_FRAMECHANGED | SWP_NOOWNERZORDER)) {
+        fullscreen=!fullscreen;
+    } else if (previous) {
+        SetWindowLongPtrW(handle, GWL_STYLE, previous);
+    }
+    if (capture && focus) lock(true);
+}
+
 LRESULT CALLBACK Window::procedure(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     auto self = reinterpret_cast<Window*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
     if (msg == WM_NCCREATE) {
@@ -639,7 +693,7 @@ LRESULT CALLBACK Window::procedure(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         case WM_LBUTTONDOWN:
             self->clickAt = {short(LOWORD(lp)), short(HIWORD(lp))};
-            self->edge[VK_LBUTTON] = true;
+            self->held[VK_LBUTTON] = self->edge[VK_LBUTTON] = true;
             if (!self->choosing) self->lock(true);
             return 0;
         case WM_MBUTTONDOWN:
@@ -649,7 +703,11 @@ LRESULT CALLBACK Window::procedure(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             self->scroll+=GET_WHEEL_DELTA_WPARAM(wp);
             return 0;
         case WM_RBUTTONDOWN:
-            self->edge[VK_RBUTTON] = true;
+            self->held[VK_RBUTTON] = self->edge[VK_RBUTTON] = true;
+            return 0;
+        case WM_LBUTTONUP:
+        case WM_RBUTTONUP:
+            self->held[msg == WM_LBUTTONUP ? VK_LBUTTON : VK_RBUTTON] = false;
             return 0;
         case WM_KEYDOWN:
             if (wp < 256 && !self->held[wp]) {
@@ -694,10 +752,21 @@ bool Window::pressed(int key) {
 void Window::workshopMenu(World& w) {
     workshop = true;
     auto& y = *w.yard;
+    if (pressed(VK_F11)) toggleFullscreen();
+    if(y.voyage.cover){
+        if(!choosing){choosing=true;lock(false);}
+        return;
+    }
     if (!focus && y.chargingThrow) y.cancelThrow();
     if (pressed(VK_ESCAPE)) {
+        if(!w.local.empty()&&w.marketOpen){w.marketOpen=false;return;}
         if (y.aimThrow) y.cancelThrow();
-        if (y.palette)
+        if(y.quests.open||y.bagOpen||y.bigMap){
+            if(!w.local.empty()){edge[VK_ESCAPE]=false;edge[VK_TAB]=y.bagOpen;edge['K']=y.quests.open;edge['M']=y.bigMap;return;}
+            if(y.shelf)y.closeShelf();
+            y.quests.open=y.bagOpen=y.bigMap=false;
+            y.sharedState(w);
+        }else if (y.palette)
             y.palette = false;
         else if (w.paused && w.state.yes("helpOpen"))
             w.state["helpOpen"] = false;
@@ -715,25 +784,36 @@ void Window::workshopMenu(World& w) {
         if (fabsf(px) < 166) {
             if (w.state.yes("helpOpen")) {
                 if (py > 656 && py < 715) w.state["helpOpen"] = false;
-            } else if (py >= 267 && py < 602) {
-                int n = int(py - 267) / 68;
-                if ((int(py) - 267) % 68 < 55) {
+            } else if (py >= y.pauseTop && py < y.pauseTop + 7*y.pausePitch) {
+                int n = int(py - y.pauseTop) / y.pausePitch;
+                if ((int(py) - y.pauseTop) % y.pausePitch < y.pauseButtonHeight) {
                     if (n == 0) w.paused = false;
                     if (n == 1) w.state["helpOpen"] = true;
-                    if (n == 2) {
+                    if(!w.local.empty()&&n==5){w.exitRoom=true;return;}
+                    if (n == 2 && w.local.empty()) {
                         edge[VK_F5] = true;
                         w.paused = false;
                     }
-                    if (n == 3) {
+                    if (n == 3 && w.local.empty()) {
                         edge[VK_F9] = true;
                         w.paused = false;
                     }
-                    if (n == 4) open = false;
+                    if (n == 4) toggleFullscreen();
+                    if(n==5 && w.data.at("blocks").yes("castle")){
+                        y.switchWorld(w,!y.voyage.active);
+                        w.paused=false;
+                        edge[VK_LBUTTON]=false;
+                    }
+                    if (n == 6) open = false;
                 }
             }
         }
     }
-    bool cursor = y.palette || w.paused;
+    y.desktopFullscreen=fullscreen;
+    bookCursor=y.voyage.hasGuide()&&!y.inScene()&&!y.palette&&!y.bagOpen&&!y.bigMap&&!w.paused&&
+               (y.quests.open||bookPress||(GetKeyState(VK_MENU)&0x8000));
+    if(!focus||!bookCursor)bookPress=0;
+    bool cursor = y.palette || w.paused || y.bagOpen || bookCursor;
     if (choosing != cursor) {
         choosing = cursor;
         lock(!cursor && focus);
@@ -745,8 +825,31 @@ void Window::workshopMenu(World& w) {
     }
 }
 Input Window::readInput(World& w) {
-    w.yaw = std::remainder(w.yaw - dx * .124f, 360.f);
-    w.pitch = std::clamp(w.pitch - dy * .124f, -89.f, 89.f);
+    if(w.yard&&w.yard->voyage.cover){
+        Input start;
+        bool survival=pressed(VK_RETURN)||pressed('1'),yard=pressed('2'),multi=pressed('3');
+        if(pressed(VK_LBUTTON)){
+            RECT rect{};GetClientRect(handle,&rect);
+            float scale=810.f/std::max(1L,rect.bottom),W=rect.right*scale;
+            float x=clickAt.x*scale-W*.079f,y=clickAt.y*scale;
+            if(x>=0&&x<=std::min(350.f,W*.38f)){
+                survival=y>=431&&y<=505;
+                yard=y>=517&&y<=591;
+                multi=y>=603&&y<=677;
+            }
+        }
+        if(survival||yard||multi){
+            start.buttons={multi?"Multi":yard?"Yard":"Story"};
+            memset(edge,0,sizeof(edge));dx=dy=0;
+        }
+        return start;
+    }
+    if(!w.local.empty()&&w.yard&&w.state.yes("multiplayer")){
+#include "block_trade_input.inl"
+    }
+    float sensitivity = .124f * (w.yard&&!w.yard->voyage.active ? w.yard->aimSensitivity() : 1.f);
+    w.yaw = std::remainder(w.yaw - dx * sensitivity, 360.f);
+    w.pitch = std::clamp(w.pitch - dy * sensitivity, -89.f, 89.f);
     dx = dy = 0;
     Input keys{float(held['D'] - held['A']), float(held['W'] - held['S']), held[VK_SHIFT], pressed(VK_SPACE),
                pressed('E')};
@@ -754,10 +857,46 @@ Input Window::readInput(World& w) {
     if (w.yard) {
         keys.eHeld = held['E'];
         keys.gHeld = held['G'];
+        keys.fireHeld = held[VK_LBUTTON];
+        keys.scopeHeld = held[VK_RBUTTON];
         keys.push = held[VK_CONTROL];
         keys.wheel = scroll / WHEEL_DELTA;
         scroll %= WHEEL_DELTA;
+        if(bookCursor){
+            bool down=pressed(VK_LBUTTON);
+            keys.fireHeld=keys.scopeHeld=false;
+            auto& log=w.yard->quests;
+            if(down){
+                RECT rect{};GetClientRect(handle,&rect);
+                float unit=810.f/std::max(1L,rect.bottom);
+                float x=clickAt.x*unit,y=clickAt.y*unit;
+                if(log.open){
+                    float offset=x-rect.right*.5f*unit;
+                    if(offset>317&&y>=78&&y<=159)keys.buttons.push_back("Close");
+                    else if(w.yard->tale.page>=0){
+                        int row=w.yard->journalHit(offset,y);
+                        if(row>=0){keys.hover=240+row;keys.buttons.push_back("LMB");}
+                        else if(y>=663&&y<730)keys.buttons.push_back(offset<0?"Prev":"Next");
+                    }
+                }else if(x>=22&&x<=74&&y>=222&&y<=274)bookPress=GetTickCount64();
+            }
+            if(bookPress){
+                if(log.open)bookPress=0;
+                else if(GetTickCount64()-bookPress>=500){keys.buttons.push_back("K");bookPress=0;}
+                else if(!held[VK_LBUTTON]){keys.buttons.push_back("QuestToggle");bookPress=0;}
+            }
+        }
         if (pressed(VK_MBUTTON)) keys.buttons.push_back("MMB");
+        if(pressed(VK_TAB))keys.buttons.push_back("Tab");
+        if(w.yard->bagOpen&&keys.wheel&&w.yard->atBench){
+            RECT rect{};GetClientRect(handle,&rect);POINT pt{};GetCursorPos(&pt);ScreenToClient(handle,&pt);
+            if((pt.x-rect.right*.5f)*810.f/std::max(1L,rect.bottom)>127)keys.hover=90;
+        }
+        if(w.yard->bagOpen&&edge[VK_LBUTTON]){
+            RECT rect{};GetClientRect(handle,&rect);
+            float scale=810.f/std::max(1L,rect.bottom);
+            keys.hover=w.yard->bagAt((clickAt.x-rect.right*.5f)*scale,clickAt.y*scale);
+        }
         if (w.yard->palette) {
             RECT rect{};
             GetClientRect(handle, &rect);
@@ -767,16 +906,16 @@ Input Window::readInput(World& w) {
                 ScreenToClient(handle, &p);
             }
             float scale = 810.f / std::max(1L, rect.bottom);
-            keys.hover = BlockYard::cellAt((p.x - rect.right * .5f) * scale, p.y * scale);
+            keys.hover = (w.yard->item() == BlockYard::Gun ? BlockYard::gunCell : BlockYard::cellAt)((p.x - rect.right * .5f) * scale, p.y * scale);
             keys.side = keys.forward = 0;
             keys.jump = keys.use = false;
         }
-        if (!w.state.str("driver").empty()) keys.jump = held[VK_SPACE];
+        if (w.yard->swimming || !w.state.str("driver").empty()) keys.jump = held[VK_SPACE];
         if (pressed(VK_LBUTTON)) keys.buttons.push_back("LMB");
         if (pressed(VK_RBUTTON)) keys.buttons.push_back("RMB");
         if (pressed(VK_DELETE)) keys.buttons.push_back("Delete");
-        for (char k : string("1234567BCVZGXFHLYUIMN"))
-            if (pressed(k)) keys.buttons.emplace_back(1, k);
+        for (char k : string("123456789BCVZGXFHLYUIMNRKT"))
+            if (pressed(k)) keys.buttons.push_back(k=='L'?"TravelNext":string(1,k));
         return keys;
     }
     if (w.data.has("circuit") || (w.settings().yes("afterglow") && w.state.yes("motorOn"))) {

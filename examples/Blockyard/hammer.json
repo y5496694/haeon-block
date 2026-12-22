@@ -7,7 +7,7 @@
   {"op":"state"},
   {"op":"step","frames":2,"buttons":["RMB"]},
   {"op":"state"},
-  {"op":"step","frames":1,"buttons":["2"]},
+  {"op":"step","frames":1,"buttons":["3"]},
   {"op":"step","frames":1,"buttons":["X"]},
   {"op":"state"},
   {"op":"step","frames":1,"look":[-25,-28],"buttons":["LMB"]},

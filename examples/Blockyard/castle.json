@@ -1,0 +1,11 @@
+[
+  {"op":"step","buttons":["K"]},
+  {"op":"step","buttons":["5","MMB"]},
+  {"op":"step","buttons":["LMB"],"hover":0},
+  {"op":"step"},
+  {"op":"warp","at":[-7,0,-158],"look":[-4,0]},
+  {"op":"step","holdScope":true,"holdFire":true,"frames":65},
+  {"op":"state"},
+  {"op":"step","buttons":["R"]},
+  {"op":"step","frames":96}
+]

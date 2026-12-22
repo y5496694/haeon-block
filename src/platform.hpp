@@ -26,6 +26,7 @@ class Hud {
     void diamond(int x, int y, int r, bool full);
 
   public:
+    F4 blockEffects;
     Hud(int w, int h);
     ~Hud();
     const void* draw(const World& world);
@@ -50,7 +51,13 @@ class Window {
     bool workshop=false, choosing=false;
     int scroll=0;
     POINT clickAt{};
+    ULONGLONG bookPress=0;
+    bool bookCursor=false;
     void lock(bool enabled);
+    bool fullscreen=false;
+    RECT windowBounds{};
+    LONG_PTR windowStyle=0;
+    void toggleFullscreen();
 
   public:
     HWND handle = nullptr;

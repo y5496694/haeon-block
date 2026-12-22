@@ -19,6 +19,7 @@ struct Material {
     float roughness = .76f, metal = 0, emission = 0, scale = 1, accent = 0, opacity = 1;
     int style = 0;
     string albedo, normal, orm;
+    bool opaqueTexture = false;
 };
 struct Light {
     V pos, tint, dir;
@@ -88,7 +89,7 @@ struct Draw {
     vector<M> transforms;
 };
 struct Scene {
-    int blockMesh[5]{}, blockBase=0, hillMesh=-1;
+    int blockMesh[8]{}, blockBase=0, hillMesh=-1;
     mutable std::map<string, StrandState> motion;
     void follow(const Model&, const Entity&, int, vector<M>&) const;
     J wind(World&, const J&) const;

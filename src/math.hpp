@@ -15,6 +15,7 @@ inline float smooth(float x) {
     return x * x * (3 - 2 * x);
 }
 struct V {
+    constexpr bool operator==(const V&)const = default;
     float x = 0, y = 0, z = 0;
     float& operator[](int i) { return i == 0 ? x : i == 1 ? y : z; }
     float operator[](int i) const { return i == 0 ? x : i == 1 ? y : z; }

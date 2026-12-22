@@ -1,6 +1,6 @@
 [
   {"op":"warp","at":[-32,0,10],"look":[-19,0]},
   {"op":"block","cmd":"spawn","id":"batTarget","kind":"brick","at":[-30,0,7]},
-  {"op":"step","frames":30,"buttons":["2"]},
+  {"op":"step","frames":30,"buttons":["3"]},
   {"op":"step","frames":14,"buttons":["LMB"]}
 ]

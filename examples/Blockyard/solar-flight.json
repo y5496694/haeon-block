@@ -6,7 +6,7 @@
   {"op":"warp","at":[-16,0,6],"look":[-12,90]},
   {"op":"block","cmd":"enter","id":"pilot"},
   {"op":"block","cmd":"switch","id":"pilot","on":true},
-  {"op":"step","frames":160,"jump":true},
+  {"op":"step","frames":225,"jump":true},
   {"op":"state"},
   {"op":"step","frames":70,"move":[1,1]},
   {"op":"state"},

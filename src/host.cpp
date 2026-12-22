@@ -2,6 +2,7 @@
 #include "world.hpp"
 #include <iostream>
 #include "roster.hpp"
+#include "survival_room.hpp"
 #ifdef _WIN32
 #include <fcntl.h>
 #include <io.h>
@@ -180,7 +181,7 @@ struct Room {
         return envelope;
     }
 };
-int serve(const fs::path& folder, const fs::path& checkpoint) {
+int serve(const fs::path& folder, const fs::path& checkpoint, bool survival = false) {
     try {
 #ifdef _WIN32
         _setmode(_fileno(stdout), _O_BINARY);
@@ -188,6 +189,17 @@ int serve(const fs::path& folder, const fs::path& checkpoint) {
 #endif
         std::ios::sync_with_stdio(false);
         std::cin.tie(nullptr);
+        if(survival){
+            SurvivalRoom room(folder,checkpoint);
+            std::cout << J{{"ok",true},{"revision",room.revision()},{"survival",true}}.dump() << std::endl;
+            string line;
+            while(std::getline(std::cin,line)){
+                auto packet=J::parse(line);
+                if(packet.yes("reset"))return 0;
+                std::cout << room.advance(packet).dump() << std::endl;
+            }
+            return 0;
+        }
         Room room(folder, checkpoint.empty() ? J{} : readJson(checkpoint));
         std::cout << J{{"ok", true}, {"revision", room.w.data.str("revision")}}.dump() << std::endl;
         string line;
@@ -209,10 +221,14 @@ int serve(const fs::path& folder, const fs::path& checkpoint) {
 namespace fs = std::filesystem;
 #ifdef _WIN32
 int wmain(int argc, wchar_t** argv) {
+    if((argc==3||argc==4)&&fs::path(argv[2])=="--survival")
+        return hn::serve(argv[1],argc==4?fs::path(argv[3]):fs::path{},true);
     return argc == 2 || argc == 3 ? hn::serve(argv[1], argc == 3 ? fs::path(argv[2]) : fs::path{}) : 2;
 }
 #else
 int main(int argc, char** argv) {
+    if((argc==3||argc==4)&&fs::path(argv[2])=="--survival")
+        return hn::serve(argv[1],argc==4?fs::path(argv[3]):fs::path{},true);
     return argc == 2 || argc == 3 ? hn::serve(argv[1], argc == 3 ? fs::path(argv[2]) : fs::path{}) : 2;
 }
 #endif

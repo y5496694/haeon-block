@@ -35,6 +35,9 @@ _tests/
 /MyBlocks/
 /WebBuild/
 /Windows/
+/worlds/
+/멀티 월드/
+raid-best.json
 /Workspace/
 progress.json
 .env*

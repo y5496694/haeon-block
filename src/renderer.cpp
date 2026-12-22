@@ -34,7 +34,7 @@ struct Frame {
         mistVolume, grade, display;
     F4 shadowX, shadowY, cascade[2];
     GpuLight lights[16];
-    F4 raySettings;
+    F4 raySettings,flightEnv,flightGuide,worlds[4],skyCycle;
 };
 struct Surface {
     F4 baseRough, params, shallowAccent, flags, toon, shade, ink, rim;
@@ -42,7 +42,7 @@ struct Surface {
 struct Instance {
     F4 x, y, z;
 };
-static_assert(sizeof(Frame) == 1040 && sizeof(Surface) == 128 && sizeof(Instance) == 48 &&
+static_assert(sizeof(Frame) == 1152 && sizeof(Surface) == 128 && sizeof(Instance) == 48 &&
               sizeof(Vertex) == 32);
 } // namespace
 struct Renderer::Impl {
@@ -51,7 +51,7 @@ struct Renderer::Impl {
     ComPtr<IDXGISwapChain> swap;
     ComPtr<ID3D11VertexShader> mainVS, shadowVS, screenVS;
     ComPtr<ID3D11PixelShader> mainPS, skyPS, bloomPS, resolvePS;
-    ComPtr<ID3D11Buffer> frame, instances, pass[3];
+    ComPtr<ID3D11Buffer> frame, instances, pass[3], hudParams;
     bool hasInk = false;
     ComPtr<ID3D11InputLayout> layout;
     ComPtr<ID3D11RasterizerState> raster;
@@ -69,7 +69,7 @@ struct Renderer::Impl {
     int rw = 0, rh = 0;
     ComPtr<ID3D11DepthStencilState> depthEqual;
     string adapter;
-    Hud hud;
+    std::unique_ptr<Hud> hud;
     vector<uint32_t> flatHud;
     J info = J::obj();
     Rays rays;
@@ -100,8 +100,7 @@ struct Renderer::Impl {
                                                          : 1),
           resolution(quality == 2   ? 2048
                      : quality == 1 ? 1280
-                                    : 768),
-          hud(w, h) {
+                                    : 768) {
         DXGI_SWAP_CHAIN_DESC sc{};
         sc.BufferCount = 2;
         sc.BufferDesc.Width = w;
@@ -129,25 +128,13 @@ struct Renderer::Impl {
         checkHr(dx->GetAdapter(&gpu), "Get adapter");
         gpu->GetDesc(&desc);
         adapter = narrow(desc.Description);
-        if (window) {
-            checkHr(swap->GetBuffer(0, IID_PPV_ARGS(&output.texture)), "Back buffer");
-            checkHr(device->CreateRenderTargetView(output.texture.Get(), nullptr, &output.color),
-                    "Back buffer RTV");
-        } else
-            output = makeTarget(w, h, DXGI_FORMAT_B8G8R8A8_UNORM);
-        int ss = quality == 2 && w <= 2560 && h <= 1440 ? 2 : 1;
-        rw = w * ss;
-        rh = h * ss;
-        hdr = makeTarget(rw, rh, DXGI_FORMAT_R16G16B16A16_FLOAT);
-        depth = makeTarget(rw, rh, DXGI_FORMAT_R32_TYPELESS);
+        createTargets(w, h);
         D3D11_DEPTH_STENCIL_DESC ds{};
         ds.DepthEnable = TRUE;
         ds.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ALL;
         ds.DepthFunc = D3D11_COMPARISON_LESS_EQUAL;
         checkHr(device->CreateDepthStencilState(&ds, &depthEqual), "Depth comparison");
         shadow = makeTarget(resolution * 2, resolution, DXGI_FORMAT_R32_TYPELESS);
-        glow = makeTarget(w / 4, h / 4, DXGI_FORMAT_R16G16B16A16_FLOAT);
-        overlay = makeTarget(w, h, DXGI_FORMAT_B8G8R8A8_UNORM);
         auto vs = [&](auto& code, auto& outputVS) {
             checkHr(device->CreateVertexShader(code, sizeof(code), nullptr, &outputVS), "Vertex shader");
         };
@@ -188,12 +175,31 @@ struct Renderer::Impl {
         sd.ComparisonFunc = D3D11_COMPARISON_LESS_EQUAL;
         checkHr(device->CreateSamplerState(&sd, &compare), "PCF sampling");
         frame = buffer(sizeof(Frame), D3D11_BIND_CONSTANT_BUFFER);
+        hudParams = buffer(sizeof(F4), D3D11_BIND_CONSTANT_BUFFER);
         for (UINT i = 0; i < 3; i++) {
             UINT cb[] = {i, 0, 0, 0};
             pass[i] = buffer(16, D3D11_BIND_CONSTANT_BUFFER, cb);
         }
         D3D11_QUERY_DESC q{D3D11_QUERY_EVENT, 0};
         checkHr(device->CreateQuery(&q, &fence), "Completion query");
+    }
+    void createTargets(int w, int h) {
+        width = w;
+        height = h;
+        hud = std::make_unique<Hud>(w, h);
+        if (swap) {
+            checkHr(swap->GetBuffer(0, IID_PPV_ARGS(&output.texture)), "Back buffer");
+            checkHr(device->CreateRenderTargetView(output.texture.Get(), nullptr, &output.color),
+                    "Back buffer RTV");
+        } else
+            output = makeTarget(w, h, DXGI_FORMAT_B8G8R8A8_UNORM);
+        int ss = quality == 2 && w <= 2560 && h <= 1440 ? 2 : 1;
+        rw = w * ss;
+        rh = h * ss;
+        hdr = makeTarget(rw, rh, DXGI_FORMAT_R16G16B16A16_FLOAT);
+        depth = makeTarget(rw, rh, DXGI_FORMAT_R32_TYPELESS);
+        glow = makeTarget(w / 4, h / 4, DXGI_FORMAT_R16G16B16A16_FLOAT);
+        overlay = makeTarget(w, h, DXGI_FORMAT_B8G8R8A8_UNORM);
     }
     Target makeTarget(int w, int h, DXGI_FORMAT format) {
         Target t;
@@ -328,6 +334,49 @@ struct Renderer::Impl {
         f.mistVolume = {color(d.str("mist", "#92b2c9")), d.num("volume")};
         f.grade = {d.num("exposure", 1), d.num("contrast", 1.05f), d.num("saturation", 1.12f),
                    d.num("bloom", .2f)};
+        float blend=w.state.num("spaceBlend");
+        if(w.state.yes("voyage")){
+            float night=w.state.num("skyNight"), gold=w.state.num("skyGlow");
+            float east=w.state.num("skyEast"), altitude=w.state.num("skyAltitude");
+            f.skyCycle={night,gold,east,altitude};
+            V key=V{east*(1-2*night),.12f+.84f*fabsf(altitude),-.42f}.unit();
+            sun=mix(key,sun,blend).unit();
+            f.sunPower={sun,f.sunPower.w*(1-.83f*night)*(1-.33f*gold)};
+            auto tint=[&](F4& dst,const char* warm,const char* cool,float nightLevel){
+                dst={mix(mix(dst.xyz(),color(warm),gold),color(cool),night),dst.w+(nightLevel-dst.w)*night};
+            };
+            f.horizonFog.w=std::min(.0047f,f.horizonFog.w);
+            tint(f.sunlightCloud,"#ffa65e","#789ad5",f.sunlightCloud.w);
+            tint(f.ambientFill,"#e3bdc9","#89a9dc",.48f);
+            tint(f.horizonFog,"#ff9371","#294764",.0085f);
+            tint(f.zenithScatter,"#52539b","#07172f",.02f);
+            tint(f.mistVolume,"#e79d82","#1a3751",.012f);
+            f.sunlightCloud={mix(f.sunlightCloud.xyz(),color(d.str("sunlight","#ffdfae")),blend),f.sunlightCloud.w};
+        }
+        if (w.immersed(cam.eye)) {
+            f.skyCycle={-1,0,0,0};
+            float depth=w.seaShade(cam.eye);
+            auto ocean=[&](const char* a,const char* b){return mix(color(a),color(b),depth);};
+            f.horizonFog = {ocean("#116383","#061331"), .056f+.038f*depth};
+            f.zenithScatter = {ocean("#4299ad","#123965"), .03f};
+            f.mistVolume = {ocean("#206e8a","#061331"), .024f};
+            f.ambientFill = {ocean("#69c5df","#5890d5"), .64f-.19f*depth};
+            f.sunlightCloud = {ocean("#7ccae6","#1c4f80"),f.sunlightCloud.w};
+            f.sunPower.w *= .32f-.26f*depth;
+        }
+        f.flightEnv={w.state.num("cloudDepth"),blend,w.state.num("warpFX"),w.frame/60.f};
+        f.flightGuide={w.state.num("focusPlanet",-1),w.state.num("route",-1),w.state.num("nearPlanet"),2.f*sy/height};
+        if(blend>0){
+            for(int i=0;i<4;++i){
+                auto& p=w.state.at("planet"+std::to_string(i));
+                f.worlds[i]={vec(p),p[3].f()};
+            }
+            f.ambientFill={mix({f.ambientFill.x,f.ambientFill.y,f.ambientFill.z},color("#95b4ee"),blend),
+                           f.ambientFill.w+(.61f-f.ambientFill.w)*blend};
+            f.horizonFog.w*=1.f-blend;
+            f.mistVolume.w*=1.f-blend;
+            f.sunPower.w+=(2.4f-f.sunPower.w)*blend;
+        }
         int count = std::min(16, int(scene.lights.size()));
         f.display = {1.f / width, 1.f / height, float(count), float(quality)};
         for (int i = 0; i < count; i++) {
@@ -366,8 +415,10 @@ struct Renderer::Impl {
             auto& mat = scene.materials.at(d.material);
             if (mirrored && (mat.style == 13 || mat.style == 16)) continue;
             if (outline && mat.style != 5) continue;
-            if (prepass && (mat.style == 10 || mat.style == 11 || !mat.albedo.empty() || mat.opacity < 1))
-                continue;
+            // Opaque terrain can reject hidden rock, soil and foliage before
+            // any normal maps or local lights run. Preserve alpha cutouts.
+            if (prepass && (mat.style == 10 || mat.style == 11 || mat.opacity < 1 ||
+                            (!mat.albedo.empty() && !mat.opaqueTexture))) continue;
             ID3D11Buffer* streams[] = {mesh.vertices.Get(), instances.Get()};
             UINT sizes[] = {sizeof(Vertex), sizeof(Instance)}, offs[] = {0, 0};
             ctx->IASetVertexBuffers(0, 2, streams, sizes, offs);
@@ -395,7 +446,7 @@ struct Renderer::Impl {
     void render(const World& w, Scene& scene, bool show, bool measure) {
         if (w.data.has("plane")) {
             auto pixels = w.draw2(width, height, true);
-            if (auto fresh = hud.draw(w)) {
+            if (auto fresh = hud->draw(w)) {
                 flatHud.resize(pixels.size());
                 std::memcpy(flatHud.data(), fresh, pixels.size() * 4);
             }
@@ -513,12 +564,15 @@ struct Renderer::Impl {
             ctx->OMSetRenderTargets(1, hdr.color.GetAddressOf(), nullptr);
             ID3D11ShaderResourceView* env = maps[w.settings().str("environment")].Get();
             ctx->PSSetShaderResources(8, 1, &env);
-            screen(skyPS.Get());
+            if (!w.yard) screen(skyPS.Get());
             ctx->ClearDepthStencilView(depth.depth.Get(), D3D11_CLEAR_DEPTH, 1, 0);
             ctx->OMSetRenderTargets(0, nullptr, depth.depth.Get());
             batches(scene, false, true);
             ctx->OMSetDepthStencilState(depthEqual.Get(), 0);
             ctx->OMSetRenderTargets(1, hdr.color.GetAddressOf(), depth.depth.Get());
+            // The screen triangle is on the far plane. In a cave the depth
+            // prepass can skip the entire procedural sky.
+            if (w.yard) screen(skyPS.Get());
             ctx->PSSetShaderResources(0, 1, shadow.srv.GetAddressOf());
             batches(scene, false);
             if (hasInk) batches(scene, false, false, true);
@@ -530,12 +584,17 @@ struct Renderer::Impl {
             viewport(width / 4, height / 4);
             screen(bloomPS.Get());
         }
-        if (auto pixels = hud.draw(w))
+        // Submit the 3D passes before GDI prepares the workshop overlay. Otherwise
+        // both jobs can run serially behind the final upload and Present.
+        if (w.yard) ctx->Flush();
+        if (auto pixels = hud->draw(w))
             ctx->UpdateSubresource(overlay.texture.Get(), 0, nullptr, pixels, width * 4, 0);
         viewport(width, height);
         ctx->OMSetRenderTargets(1, output.color.GetAddressOf(), nullptr);
         ID3D11ShaderResourceView* post[] = {glow.srv.Get(), depth.srv.Get(), overlay.srv.Get()};
         ctx->PSSetShaderResources(5, 3, post);
+        ctx->UpdateSubresource(hudParams.Get(), 0, nullptr, &hud->blockEffects, 0, 0);
+        ctx->PSSetConstantBuffers(3, 1, hudParams.GetAddressOf());
         screen(resolvePS.Get());
         ctx->OMSetRenderTargets(0, nullptr, nullptr);
         if (show && swap) checkHr(swap->Present(1, 0), "Present");
@@ -566,6 +625,26 @@ Renderer::Renderer(int width, int height, const string& quality, const string& d
     : impl(std::make_unique<Impl>(width, height, quality, driver, window)) {
 }
 Renderer::~Renderer() = default;
+void Renderer::resize(int w, int h) {
+    auto& r = *impl;
+    if (!r.swap || w < 4 || h < 4 || (w == r.width && h == r.height)) return;
+    // Release every back-buffer reference before resizing the swap chain.
+    r.ctx->ClearState();
+    r.output = {};
+    r.hdr = {};
+    r.depth = {};
+    r.glow = {};
+    r.overlay = {};
+    r.wet = {};
+    r.wetDepth = {};
+    r.staging.Reset();
+    r.transport.reset();
+    r.selected.clear();
+    r.flatHud.clear();
+    r.ctx->Flush();
+    checkHr(r.swap->ResizeBuffers(0, w, h, DXGI_FORMAT_UNKNOWN, 0), "Resize game buffers");
+    r.createTargets(w, h);
+}
 void Renderer::releaseScene() {
     impl->rays = Rays{};
     impl->transport.reset();

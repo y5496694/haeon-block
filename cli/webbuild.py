@@ -72,6 +72,8 @@ def export(root, game, dest, quality, refs, write):
         for file in (HOME / "web").iterdir():
             if file.is_file():
                 shutil.copyfile(file, tmp / file.name)
+        if game.get("blocks", {}).get("castle"):
+            shutil.copytree(HOME / "story", tmp / "assets/story")
         mesh_ranges = {}
         for key, rel in game["assets"].items():
             target = tmp / rel
@@ -123,6 +125,12 @@ def single_file(folder, dest):
         if p.is_file() and (p.suffix in (".wasm", ".json") or "assets" in p.relative_to(folder).parts)
     }
     script = "\n".join(line for line in text("player.js").splitlines() if not line.startswith("import "))
+    # The standalone export must also work offline, without the dynamic workshop import.
+    workshop = "blocks" in json.loads(text("game.json"))
+    if workshop:
+        script = script.replace('(await import("./blocks.js")).blockOverlay', "blockOverlay")
+        script = script.replace('(await import("./survival.js")).survivalRoom', "survivalRoom")
+        script = text("blocks.js") + "\n" + text("survival.js") + "\n" + script
     script = (
         "window.localGame="
         + json.dumps(payload)
@@ -136,7 +144,7 @@ def single_file(folder, dest):
         + script
     )
     page = text("index.html").replace(
-        '<link rel="stylesheet" href="style.css">', "<style>" + text("style.css") + "</style>"
+        '<link rel="stylesheet" href="style.css">', "<style>" + text("style.css") + (text("blocks.css") if workshop else "") + "</style>"
     )
     page = page.replace(
         '<script src="haeon.js"></script>',

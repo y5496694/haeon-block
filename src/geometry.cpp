@@ -339,12 +339,35 @@ void Scene::collect(const World& w, float aspect, bool full, int height) {
     reconcile(w);
     instanceCount = culled = 0;
     lights.clear();
-    draws.clear();
+    // Block primitives and paints occupy a small dense range. Keep the
+    // previous transform buffers by batch key, never by draw order (which
+    // changes with visibility). Only the current frame owns visible data.
+    struct Slot { int previous = -1, current = -1; };
+    constexpr int paints = SwatchCount + 2 * int(terrainArt::Kinds);
+    vector<Slot> slots;
+    vector<Draw> previous;
+    auto slotFor = [&](int mesh, int material, bool shadow) -> Slot* {
+        int shape = mesh - blockMesh[0], paint = material - blockBase;
+        if (slots.empty() || unsigned(shape) >= std::size(blockMesh) || unsigned(paint) >= paints) return nullptr;
+        return &slots[2 * (shape * paints + paint) + int(shadow)];
+    };
+    if (w.yard) {
+        slots.resize(2 * std::size(blockMesh) * paints);
+        previous.swap(draws);
+        draws.reserve(previous.size());
+        for (int i = 0; i < int(previous.size()); ++i) {
+            auto& d = previous[i];
+            if (auto* slot = slotFor(d.mesh, d.material, d.shadow)) slot->previous = i;
+        }
+    } else draws.clear();
     deformed.clear();
     auto view = w.camera();
     float sy = tanf(view.fov * rad * .5f), sx = sy * aspect;
     std::map<std::tuple<int, int, bool>, size_t> batches;
+    bool beyond=w.state.yes("space");
     auto emit = [&](int mesh, int mat, M tx, const DrawPart& part) {
+        // The ship stays local. The wormhole and its combatants have an explicit longer range.
+        if(beyond&&part.farRange<=0&&(tx.p-view.eye).sq()>110*110)return;
         auto& geom = meshes[mesh];
         V rel = tx * geom.center - view.eye;
         float z = dot(view.forward, rel), l = rel.len();
@@ -360,13 +383,34 @@ void Scene::collect(const World& w, float aspect, bool full, int height) {
             culled++;
             return;
         }
-        auto [it, added] = batches.emplace(std::tuple{mesh, mat, part.shadow}, draws.size());
-        if (added) draws.push_back({mesh, mat, part.shadow, {}});
-        draws[it->second].transforms.push_back(tx);
+        if (auto* slot = slotFor(mesh, mat, part.shadow)) {
+            if (slot->current < 0) {
+                slot->current = int(draws.size());
+                draws.push_back({mesh, mat, part.shadow, {}});
+                if (slot->previous >= 0) {
+                    auto& old = previous[slot->previous].transforms;
+                    // Let a temporary spike in debris or terrain retire.
+                    if (old.capacity() <= 4 * old.size() + 256) {
+                        old.clear();
+                        draws.back().transforms.swap(old);
+                    }
+                }
+            }
+            draws[slot->current].transforms.push_back(tx);
+        } else {
+            auto [it, added] = batches.try_emplace(std::tuple{mesh, mat, part.shadow}, draws.size());
+            if (added) draws.push_back({mesh, mat, part.shadow, {}});
+            draws[it->second].transforms.push_back(tx);
+        }
         instanceCount++;
     };
-    if(w.yard) drawBlocks(*this,w,emit);
+    if(w.yard){
+        drawBlocks(*this,w,emit,aspect,full);
+        if(w.yard->voyage.active||beyond)return;
+    }
     for (auto& [id, list] : parts) {
+        if(w.yard&&w.yard->terrainEnabled()&&(id=="foundation"||id=="box_ground_0"||id=="box_tile_0"||
+            id=="box_dock_0"||id.ends_with("_1")))continue;
         auto& e = w.entities.at(id);
         if (!e.loaded || !e.visible) continue;
         M root = e.transform();
@@ -469,8 +513,36 @@ void Scene::collect(const World& w, float aspect, bool full, int height) {
                         continue;
                     }
                 }
-                for (auto& inst : part.instances)
-                    emit(part.mesh, part.material, tx * inst, part);
+                for (auto& inst : part.instances) {
+                    auto model=tx*inst;
+                    // Road paint belongs to the pavement. Clip long strips to
+                    // surviving tiles so a dug hole never holds up a stripe.
+                    if(w.yard&&w.yard->terrainEnabled()&&id.ends_with("_0")){
+                        const auto& v=w.yard->voyage;
+                        if((model.p-view.eye).sq()>144*144)continue;
+                        if(!v.edits.empty()){
+                            using S=BlockYard::Voyage;
+                            bool alongX=model.x.sq()>model.z.sq();
+                            V axis=alongX?model.x:model.z;
+                            int n=std::max(1,int(ceilf(axis.len()*2)));
+                            int start=-1;
+                            for(int j=0;j<=n;++j){
+                                auto cell=S::gridAt(model.p+axis*((j+.5f)/n-.5f)-up*.1f);
+                                if(j<n&&v.block(cell)==S::Pavement){
+                                    if(start<0)start=j;
+                                }else if(start>=0){
+                                    auto segment=model;
+                                    segment.p+=axis*((j+start)*.5f/n-.5f);
+                                    (alongX?segment.x:segment.z)=axis*((j-start)/float(n));
+                                    emit(part.mesh,part.material,segment,part);
+                                    start=-1;
+                                }
+                            }
+                            continue;
+                        }
+                    }
+                    emit(part.mesh, part.material, model, part);
+                }
             }
         }
     }

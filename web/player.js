@@ -64,7 +64,14 @@ async function bytes(path,start,len){
     }
     return raw;
 }
-const mod=await window.Haeon(window.localGame?{wasmBinary:await bytes("haeon.wasm")}:{});
+const embedded=window.localGame?await WebAssembly.compile(await bytes("haeon.wasm")):null;
+const mod=await window.Haeon(embedded?{
+    instantiateWasm(imports,ready){
+        const instance=new WebAssembly.Instance(embedded,imports);
+        ready(instance,embedded);
+        return instance.exports;
+    }
+}:{});
 const {run,fill,game,files,init,geometry,settle}=await prepare(mod,bytes);
 // Touch-capable laptops still need mouse capture when a mouse starts play.
 if(game.blocks)touch=matchMedia("(pointer:coarse)").matches;
@@ -82,17 +89,27 @@ function sprites(){
         screen.drawImage(source,(canvas.width-w*scale)/2,(canvas.height-h*scale)/2,w*scale,h*scale);
     }};
 }
+function blockLogo(){
+    $("title").innerHTML='<svg viewBox="-1 -1 74 19" role="img" aria-label="해온 블럭" xmlns="http://www.w3.org/2000/svg"><defs><path id="titleFirst" d="M2 0h5v2h-5zM0 3h9v2h-9zM1 6h7v2h-7zM1 8h2v4h-2zM6 8h2v4h-2zM1 12h7v2h-7zM10 1h2v14h-2zM12 7h2v2h-2zM14 0h2v16h-2zM20 0h11v2h-11zM20 2h2v3h-2zM29 2h2v3h-2zM20 5h11v2h-11zM24 7h3v2h-3zM18 9h15v2h-15zM20 12h3v4h-3zM22 14h10v2h-10z"/><path id="titleLast" d="M40 0h3v6h-3zM50 0h3v6h-3zM43 1h7v2h-7zM43 4h7v2h-7zM39 7h15v1.6h-15zM40 9.5h13v1.5h-13zM50 11h3v1h-3zM40 12h13v1.5h-13zM40 13.5h3v1h-3zM40 14.5h13v1.5h-13zM56 0h9v2h-9zM62 2h3v1.5h-3zM56 3.5h9v2h-9zM56 5.5h3v1.5h-3zM56 7h9v2h-9zM66 3.5h3v2h-3zM69 0h3v10h-3zM58 11h14v2h-14zM69 13h3v3h-3z"/></defs><g stroke="#11283d" stroke-width="1.35" stroke-linejoin="round"><use href="#titleFirst"/><use href="#titleLast"/><use href="#titleFirst" y=".95"/><use href="#titleLast" y=".95"/></g><use href="#titleFirst" y=".95" fill="#7a9ead"/><use href="#titleLast" y=".95" fill="#d55d20"/><use href="#titleFirst" fill="#fffce9"/><use href="#titleLast" fill="#ffbf32"/></svg>';
+}
+if(game.blocks?.castle){
+    $("intro").classList.add("blockLoading");
+    blockLogo();
+    $("label").textContent="그래픽 준비 중";
+    $("label").setAttribute("role","status");
+}
 if(game.circuit){
     $("title").textContent="HORIZON";$("label").textContent="N A R A E";
     $("subtitle").textContent="코스타 벨라 준비 중";
 }
 const gpu=game.plane?sprites():await graphics(canvas,mod,game,init,files);
-const online=JSON.parse(new TextDecoder().decode(await bytes("room.json"))).players;
+if(game.blocks?.castle)$("label").textContent="블록 세상 불러오는 중";
+let online=JSON.parse(new TextDecoder().decode(await bytes("room.json"))).players;
 const preset=game.world.look||[0,0], hud=game.hud||{};
 let look=[...preset],last=0,acc=0,playing=false,overlay=true,keys=new Set(),pressed=new Set(),axis=[0,0],drag=null,paused=false;
 let audio,clips=new Map(),loops=new Map(),sounds=[],ws,ident,seq=0,lastSend=0,prev,packet,arrival=0,period=50;
 document.title=game.title;
-$("title").textContent=game.title.split("/")[0].trim().toUpperCase();
+if(!game.blocks?.castle||online)$("title").textContent=game.title.split("/")[0].trim().toUpperCase();
 $("subtitle").textContent=game.title.split("/").slice(1).join(" / ").trim()||hud.location||hud.objective||"";
 $("mode").textContent=online?"CO-OP   /   "+online:"SINGLE PLAYER";
 $("instructions").textContent=touch?"왼쪽 이동  ·  오른쪽 시점 조절  ·  버튼으로 상호작용":"WASD 이동     ·     마우스 시점     ·     Space 점프     ·     E 사용";
@@ -102,10 +119,49 @@ if(game.gallery){
 }else if(game.plane){
     $("instructions").textContent=touch?"왼쪽 이동   ·   오른쪽 버튼으로 점프와 사용":hud.help;
 }
-$("label").textContent=hud.chapter||"HAEON    /    EXPLORER";
+if(!game.blocks?.castle)$("label").textContent=hud.chapter||"HAEON    /    EXPLORER";
 $("chapter").textContent=hud.location||hud.chapter||game.title;
 const race=game.circuit?raceOverlay(game,$,touch):null;
 const yard=game.blocks?(await import("./blocks.js")).blockOverlay($,touch,keys,pressed,grab):null;
+let soloStory=yard&&game.blocks.castle&&!online,crew=null;
+let yardStart=false;
+function changeMode(mode){
+    run({op:"step",buttons:[mode],frames:1});
+    look=[...run({op:"state"}).snapshot.look];
+}
+if(soloStory){
+    blockLogo();
+    const chapter=$("label").textContent;
+    $("label").textContent="항해 일지 불러오는 중";
+    const sheets=await Promise.all([0,1,2,3].map(async i=>{
+        const data=await bytes("assets/story/"+i+".png");
+        const image=new Image();
+        image.src=URL.createObjectURL(new Blob([data],{type:"image/png"}));
+        await image.decode();
+        return image;
+    }));
+    sheets.forEach((image,i)=>document.documentElement.style.setProperty("--art"+i,"url("+image.src+")"));
+    $("label").textContent=chapter;
+    $("intro").classList.add("space");
+    $("play").insertAdjacentHTML("afterend",'<button id="testStart" type="button" disabled>창의 모드</button>');
+    $("testStart").onclick=()=>{yardStart=true;$("play").click();};
+    $("resume").insertAdjacentHTML("afterend",'<button id="switchMap" type="button">창의 모드로 이동</button>');
+    $("heading").textContent="해온 블럭  /  설정";
+    crew=(await import("./survival.js")).survivalRoom({$,game,run,touch,resetInput,grab,controls,
+        onReady(n,direction){
+            online=n;soloStory=false;look=[...direction];resetInput();
+            $("play").click();
+        }
+    });
+    $("switchMap").onclick=()=>{
+        changeMode(stats?.blocks?.voyage?"Yard":"Story");
+        toggle();render();
+    };
+}
+if(game.blocks?.castle){
+    $("intro").classList.remove("blockLoading");
+    $("label").removeAttribute("role");
+}
 if(touch)$("touch").style.display="block";
 async function audioStart(){
     if(!window.AudioContext)return;
@@ -133,7 +189,8 @@ function mix(events){
 function resize(){
     const maxPixels=yard&&touch?850000:game.quality==="low"?580000:game.quality==="high"?3000000:1500000;
     const resolution=Math.min(devicePixelRatio,Math.sqrt(maxPixels/(innerWidth*innerHeight)));
-    canvas.width=Math.floor(innerWidth*resolution);canvas.height=Math.floor(innerHeight*resolution);
+    canvas.width=Math.max(1,Math.floor(innerWidth*resolution));canvas.height=Math.max(1,Math.floor(innerHeight*resolution));
+    if(yard)run({op:"viewport",aspect:canvas.width/canvas.height});
 }
 resize();
 const view=()=>({aspect:canvas.width/canvas.height,height:canvas.height});
@@ -141,8 +198,39 @@ async function readyView(){
     if(Object.keys(game.virtualFiles||{}).length)await settle(view());
     render();
 }
-window.addEventListener("resize",()=>{resize();if(!playing)readyView().catch(fail)});
+window.addEventListener("resize",()=>{
+    resize();
+    if(playing)return;
+    // Only an orientation change on the cover needs to reframe the title.
+    // A save restore may still have the previous frame's title flag here.
+    if(soloStory&&stats?.blocks?.titleScreen)changeMode(innerWidth<innerHeight?"TitlePortrait":"Title");
+    readyView().catch(fail);
+});
 let stats;
+// Keep the personal best independent of F5/F9 and game resets. A portable
+// snapshot also carries it when browser storage is unavailable.
+const raidKey="haeon:blocks:raid-best:v1";
+let raidBest={wave:0,kills:0};
+function restoreRaidBest(){
+    if(!yard||online)return;
+    try{
+        const r=JSON.parse(localStorage.getItem(raidKey));
+        if(Number.isInteger(r?.wave)&&Number.isInteger(r?.kills)&&r.wave>0&&r.wave<=1000000&&r.kills>=0&&r.kills<=1000000000&&
+           (r.wave>raidBest.wave||(r.wave===raidBest.wave&&r.kills>raidBest.kills)))raidBest={wave:r.wave,kills:r.kills};
+    }catch{}
+    if(raidBest.wave)run({op:"raidBest",...raidBest});
+}
+restoreRaidBest();
+function trackRaidBest(s){
+    if(online||!s.raidBestWave)return;
+    const wave=s.raidBestWave,kills=s.raidBestKills;
+    if(wave<raidBest.wave||(wave===raidBest.wave&&kills<=raidBest.kills))return;
+    restoreRaidBest();
+    if(wave<raidBest.wave||(wave===raidBest.wave&&kills<=raidBest.kills))return;
+    raidBest={wave,kills};
+    try{localStorage.setItem(raidKey,JSON.stringify(raidBest));}
+    catch{yard.notify("브라우저 저장 제한  ·  F5로 최고 기록을 파일에 저장하세요");}
+}
 function render(){
     const s=run({op:"draw",...view()});
     gpu.render(s);mix(s.sounds);
@@ -168,16 +256,45 @@ function render(){
     $("aim").hidden=hud.reticle===false||s.won||s.cinematic;
     if(yard){
         if(playing&&!paused&&s.frame!==stats?.frame)look=s.look;
+        trackRaidBest(s.state);
+        const prevOpen=yard.open();
         yard.update(s);
+        if(touch&&!prevOpen&&yard.open())clearTouches();
+        // Boarding an automatic shuttle or a passenger seat takes control
+        // of movement. A finger held through arrival must not start walking.
+        if(touch&&stickId!==null&&stick.hidden)centerStick();
+        if(padFingers.size)for(const [el,t] of padFingers){
+            if(el.hidden||(el.dataset.icon!==t.icon&&t.code!=="KeyG"))releasePad(el,t.id);
+        }
     }
+    if(crew?.joined())crew.labels(s);
     stats={blocks:yard?s.state:null,race:race?s.state:null,geometry:s.geometry,meshTransfer:{...transfer},frame:s.frame,draws:s.draw.length,eye:s.eye,stream:s.stream,players:packet?Object.keys(packet.players).length:0,zone:packet?.zone??null};
 }
-function resetInput(){keys.clear();pressed.clear();drag=null;axis=[0,0];$("stick").firstElementChild.style.transform=""}
+// Pointer captures belong to the finger that started the gesture.
+let stickId=null,stickRun=false;
+const padFingers=new Map();
+function centerStick(){
+    stickId=null;stickRun=false;axis=[0,0];
+    $("stick").firstElementChild.style.transform="";
+    $("stick").classList.remove("fullTilt");
+}
+function clearTouches(){
+    centerStick();drag=null;
+    for(const [button,t] of padFingers){
+        keys.delete(t.code);
+        button.classList.remove("heldPad");
+    }
+    padFingers.clear();
+}
+function resetInput(){keys.clear();pressed.clear();clearTouches()}
 function turn(x,y){
     if(game.plane||race||yard?.open())return;
+    const motion=stats?.blocks?.aimSensitivity??1;
+    x*=motion;y*=motion;
     look[0]=Math.max(-89,Math.min(89,look[0]-y*.16));look[1]=(look[1]-x*.16)%360;
 }
 function grab(){
+    if(crew?.joined()&&crew.busy())return;
     if(race||game.plane||!mouseMode||lockPending||document.pointerLockElement===canvas)return;
     if(!canvas.requestPointerLock){yard?.lockHint(true,true);return;}
     canvas.focus({preventScroll:true});
@@ -190,53 +307,122 @@ document.addEventListener("pointerlockerror",()=>{lockPending=false;yard?.lockHi
 document.addEventListener("pointerlockchange",()=>{
     lockPending=false;
     if(document.pointerLockElement===canvas)yard?.lockHint(false);
-    else if(yard&&playing&&!paused&&!yard.open()&&!yard.closing())toggle();
+    else if(yard&&playing&&!paused&&!yard.open()&&!yard.closing()&&!(crew?.joined()&&crew.busy()))toggle();
 });
+const mouseKeys=["LMB","MMB","RMB"];
+function workshopButton(e,down){
+    const key=mouseKeys[e.button];
+    if(!key)return;
+    if(!down)keys.delete(key);
+    else if(!keys.has(key)){keys.add(key);pressed.add(key);}
+}
 canvas.onpointerdown=e=>{
     if(yard && e.pointerType==="mouse" && playing && !paused){
-        e.preventDefault();
         mouseMode=true;
         if(document.pointerLockElement!==canvas && canvas.requestPointerLock){grab();return;}
-        const button=["LMB","MMB","RMB"][e.button];
-        if(button)pressed.add(button);
+        workshopButton(e,true);
         if(!canvas.requestPointerLock){canvas.setPointerCapture(e.pointerId);drag=e;}
         return;
     }
     if(e.pointerType==="mouse"){if(game.gallery&&e.button===0)pressed.add("KeyE");grab();}
-    else{canvas.setPointerCapture(e.pointerId);drag=e;}
+    else if(!drag){canvas.setPointerCapture(e.pointerId);drag=e;}
+};
+// A second mouse button during a drag does not dispatch a second pointerdown.
+canvas.addEventListener("mousedown",e=>{
+    if(!yard||paused||!playing||document.pointerLockElement!==canvas)return;
+    // Cancel default actions here so pointerdown cannot suppress mouseup
+    // or the second mousedown while aiming and firing at the same time.
+    e.preventDefault();
+    workshopButton(e,true);
+});
+window.addEventListener("mouseup",e=>{
+    if(!yard)return;
+    workshopButton(e,false);
+});
+function endDrag(e){if(drag?.pointerId===e.pointerId)drag=null}
+canvas.onpointerup=e=>{
+    endDrag(e);
+    if(yard&&e.pointerType==="mouse")workshopButton(e,false);
+};
+canvas.onpointercancel=e=>{
+    endDrag(e);
+    if(yard&&e.pointerType==="mouse")for(const key of mouseKeys)keys.delete(key);
 };
 canvas.onpointermove=e=>{
+    // Chorded mouse buttons can arrive as pointermove with a changed button.
+    if(yard&&playing&&!paused&&e.pointerType==="mouse"&&e.button>=0&&
+       (document.pointerLockElement===canvas||drag?.pointerId===e.pointerId))
+        workshopButton(e,!!(e.buttons&[1,4,2][e.button]));
     if(document.pointerLockElement===canvas&&!paused&&playing)turn(e.movementX,e.movementY);
     else if(drag&&drag.pointerId===e.pointerId){turn((e.clientX-drag.clientX)*1.8,(e.clientY-drag.clientY)*1.8);drag=e;}
 };
-canvas.onlostpointercapture=()=>{drag=null};
+canvas.onlostpointercapture=endDrag;
 const stick=$("stick");
 function steer(e){
-    if(!stick.hasPointerCapture(e.pointerId))return;
+    if(stickId!==e.pointerId||!stick.hasPointerCapture(e.pointerId))return;
     const b=stick.getBoundingClientRect(),dx=e.clientX-b.left-b.width*.5,dy=e.clientY-b.top-b.height*.5;
-    const k=Math.max(38,Math.hypot(dx,dy));
-    axis=[dx/k,-dy/k];stick.firstElementChild.style.transform="translate("+axis[0]*34+"px,"+(-axis[1]*34)+"px)";
+    const dist=Math.hypot(dx,dy),limit=yard?Math.max(20,Math.min(b.width,b.height)*.32):38;
+    const dead=yard ? .11*limit : 0;
+    const scale=Math.max(0,Math.min(1,(dist-dead)/(limit-dead)))/Math.max(dist,.001);
+    axis=[dx*scale,-dy*scale];
+    const radius=yard?limit*.87:34;
+    stick.firstElementChild.style.transform="translate("+axis[0]*radius+"px,"+(-axis[1]*radius)+"px)";
+    stickRun=yard&&dist>=limit*(stickRun ? .81 : .94);
+    stick.classList.toggle("fullTilt",!!stickRun);
 }
-stick.onpointerdown=e=>{stick.setPointerCapture(e.pointerId);steer(e);};
+stick.onpointerdown=e=>{
+    if(stick.hidden||stickId!==null||paused)return;
+    stick.setPointerCapture(e.pointerId);stickId=e.pointerId;steer(e);
+};
 stick.onpointermove=steer;
-stick.onlostpointercapture=()=>{axis=[0,0];stick.firstElementChild.style.transform=""};
+stick.onpointerup=stick.onpointercancel=stick.onlostpointercapture=e=>{
+    if(stickId===e.pointerId)centerStick();
+};
 for(const name of Object.keys(yard?{}:game.bindings||{})){
     const el=document.createElement("button");el.textContent=name;el.dataset.key="Key"+name;$("buttons").append(el);
 }
+function releasePad(el,id){
+    const active=padFingers.get(el);
+    if(!active||active.id!==id)return;
+    keys.delete(active.code);el.classList.remove("heldPad");padFingers.delete(el);
+}
 for(const el of $("buttons").children){
     const code=el.dataset.key;
-    el.onpointerdown=e=>{el.setPointerCapture(e.pointerId);keys.add(code);pressed.add(code)};
-    el.onlostpointercapture=()=>keys.delete(code);
+    el.onpointerdown=e=>{
+        if(el.hidden||paused||padFingers.has(el))return;
+        el.setPointerCapture(e.pointerId);
+        padFingers.set(el,{id:e.pointerId,code,icon:el.dataset.icon,x:e.clientX,y:e.clientY});
+        el.classList.add("heldPad");
+        keys.add(code);pressed.add(code);
+    };
+    // Let the firing thumb track a target while the other thumb steers.
+    el.onpointermove=e=>{
+        const t=padFingers.get(el);
+        if(!yard||!t||t.id!==e.pointerId||drag||e.pointerType==="mouse"||paused)return;
+        if(!["scope","shoot","hit","throw"].includes(t.icon))return;
+        const dx=e.clientX-t.x,dy=e.clientY-t.y;
+        t.x=e.clientX;t.y=e.clientY;
+        turn(dx*1.8,dy*1.8);
+    };
+    el.onpointerup=el.onpointercancel=el.onlostpointercapture=e=>releasePad(el,e.pointerId);
 }
+document.addEventListener("visibilitychange",()=>{
+    if(document.hidden)resetInput();
+});
 function toggle(){
     if(!playing)return;
     paused=!paused;resetInput();
     if(race&&audio)(paused?audio.suspend():audio.resume()).catch(console.warn);
-    if(paused){document.exitPointerLock?.();$("menu").showModal();}
+    if(paused){
+        if(soloStory)$("switchMap").textContent=stats?.blocks?.voyage?"창의 모드로 이동":"생존 모드로 이동";
+        document.exitPointerLock?.();$("menu").showModal();
+    }
     else{$("menu").close();if(!yard?.open())grab();}
 }
 window.onkeydown=e=>{
+    if(playing&&yard&&e.ctrlKey&&/^Key[WASDRC]$/.test(e.code))e.preventDefault();
     if(!playing||e.repeat)return;
+    if(!paused&&crew?.joined()&&crew.key(e))return;
     if(yard&&!paused&&e.code==="Escape"){
         e.preventDefault();
         if(yard.open())yard.close();
@@ -245,7 +431,7 @@ window.onkeydown=e=>{
     }
     if(race&&e.code.startsWith("Shift")){pressed.add("KeyN");return;}
     if(race&&e.code.startsWith("Arrow"))e.preventDefault();
-    if(["F1","Space","F5","F9"].includes(e.code))e.preventDefault();
+    if(["F1","Space","F5","F9"].includes(e.code)||(yard&&!paused&&e.code==="Tab"))e.preventDefault();
     if(e.code==="KeyP"){toggle();return}
     if(e.code==="F1"){overlay=!overlay;$("hud").hidden=!overlay;return}
     if(paused)return;
@@ -263,6 +449,7 @@ $("pause").onclick=$("resume").onclick=toggle;
 $("menu").oncancel=e=>{e.preventDefault();toggle()};
 const saveKey="haeon:"+game.revision;
 $("save").onclick=()=>{
+    if(online)return;
     const snapshot=run({op:"state"}).snapshot;
     if(yard)yard.save(snapshot);
     else localStorage.setItem(saveKey,JSON.stringify(snapshot));
@@ -273,12 +460,15 @@ async function restart(snapshot){
     for(const node of loops.values())node.stop();
     loops.clear();gpu.clear();resetInput();
     run(snapshot?{op:"restore",snapshot}:{op:"reset"});
+    restoreRaidBest();
     if(playing&&race)race.begin(run,false,!!snapshot);
     look=[...(snapshot?.look||preset)];
+    if(soloStory&&!snapshot&&stats?.blocks?.voyage)changeMode("Story");
     if(paused)toggle();
     await fill();await readyView();
 }
 $("load").onclick=()=>{
+    if(online)return;
     if(yard)return yard.load();
     const state=localStorage.getItem(saveKey);
     if(state)restart(JSON.parse(state));
@@ -303,7 +493,11 @@ function controls(){
     }
     const drifting=race&&race.controller(move,pressed);
     const buttons=Object.keys(game.bindings||{}).filter(k=>pressed.has("Key"+k));
-    const input={move,look,buttons,use:game.gallery||race?pressed.has("KeyE"):held("KeyE"),jump:held("Space")||!!drifting,sprint:keys.has("ShiftLeft")||Math.hypot(...axis)>.92};
+    const input={move,look,buttons,use:game.gallery||race?pressed.has("KeyE"):held("KeyE"),jump:held("Space")||!!drifting,sprint:keys.has("ShiftLeft")||(yard?stickRun:Math.hypot(...axis)>.92)};
+    // At full stick travel, a small sideways thumb drift should not reset
+    // the ten-second throttle hold while the autopilot is steering.
+    if(yard&&stickRun&&stats?.blocks?.space&&stats.blocks.route>=0&&axis[1]>.76&&
+       axis[1]>Math.abs(axis[0])*1.5&&!keys.has("KeyS"))move[1]=1;
     if(yard)yard.read(input);
     pressed.clear();return input;
 }
@@ -395,7 +589,8 @@ function network(now){
 }
 function loop(now){
     acc+=Math.min(.12,(now-last)/1000);last=now;
-    if(online)network(now);
+    if(crew?.joined())packet=crew.pump(now,look,paused);
+    else if(online)network(now);
     else if(!paused&&acc>=1/60){
         const frames=Math.floor(acc*60);acc-=frames/60;
         const input=controls();
@@ -417,14 +612,18 @@ $("play").onclick=event=>{
         race.begin(run,pressed.has("KeyG"),false);
         if(!pressed.has("KeyG"))pressed.add("KeyE");
     }
+    if(soloStory)changeMode(yardStart?"Yard":"Story");
     playing=true;$("intro").hidden=true;$("hud").hidden=false;
     grab();audioStart().catch(console.warn);
-    if(online)connect();
+    if(online&&!crew?.joined())connect();
     last=performance.now();requestAnimationFrame(loop);
 };
+if(soloStory)changeMode(innerWidth<innerHeight?"TitlePortrait":"Title");
 await readyView();
+if(soloStory)$("testStart").disabled=false;
 $("play").disabled=false;if(race)race.demo.onclick=()=>{pressed.add("KeyG");$("play").click();};
-$("play").textContent=yard?"작업장 입장":race?"레이스 시작":online?"함께 플레이":"플레이";
+$("play").textContent=soloStory?"서바이벌":yard?"작업장 입장":race?"레이스 시작":online?"함께 플레이":"플레이";
+if(crew&&(location.hash==="#multiplayer"||new URLSearchParams(location.search).has("join")))crew.showDoor();
 window.haeon={
     stats:()=>({...stats,glError:gpu.error()}),
     execute:async ops=>{
