@@ -1,4 +1,4 @@
-    function teammates(expanded,dpi,yaw){
+    function teammates(expanded,dpi,yaw,shapes){
         if(!packet?.players?.[packet.id])return;
         const team=Object.entries(packet.players),self=packet.players[packet.id];
         const a=yaw*Math.PI/180,c=Math.cos(a),sn=Math.sin(a);
@@ -6,7 +6,13 @@
         plot.save();
         plot.setTransform(dpi,0,0,dpi,137*dpi,112*dpi);
         plot.beginPath();plot.rect(-137,-112,274,224);plot.clip();
-        const used=[];
+        // Reserve the player's arrow, labels and map icons in zoomed chart units.
+        const used=[[panX,panY,24*scale,24*scale]];
+        if(expanded)for(const [type,,x,z,r,text] of shapes){
+            if(z>=112)continue;
+            if(type==='t')used.push([x*scale+panX,z*scale+panY,Math.max(22,text.length*r*.92+9)*scale,(r+7)*scale]);
+            if(type==='c'&&!text&&r>=6&&r<18)used.push([x*scale+panX,z*scale+panY,2*r*scale,2*r*scale]);
+        }
         let count=0;
         for(const [id,p] of team){
             if(id===packet.id)continue;
@@ -22,15 +28,20 @@
             const label=(team.some(([i,t])=>i!==id&&t.name===p.name)?multiplayer.tag(p.name,id):p.name)+'  '+Math.round(Math.hypot(dx,dz))+'m';
             plot.font='bold 7.2px "Malgun Gothic",sans-serif';
             const w=Math.min(115,plot.measureText(label).width+7);
-            const u=Math.min(133-w/2,Math.max(-133+w/2,x));
-            let v=y<-84?y+16:y-16;
-            for(let j=0;j<=14;j++){
-                const t=v+(j%2?1:-1)*Math.ceil(j/2)*13;
-                if(Math.abs(t)>104||used.some(b=>Math.abs(b[1]-t)<12&&Math.abs(u-b[0])<(w+b[2])/2+1))continue;
-                v=t;break;
+            const bound=t=>Math.min(133-w/2,Math.max(-133+w/2,t));
+            let u=bound(x),v=y<-84?y+16:y-16,best=Infinity;
+            for(const offset of [0,1,-1,2,-2,3,-3]){
+                const X=bound(x+offset*(w/2+12));
+                for(let j=-14;j<=14;j++){
+                    const Y=y+13*j;
+                    if(Math.abs(Y)>104||(!j&&!offset))continue;
+                    const cost=Math.hypot(Y-y,X-x)+(Y>y?1:0);
+                    if(cost>=best||used.some(b=>Math.abs(b[1]-Y)<(12+b[3])/2+1&&Math.abs(X-b[0])<(w+b[2])/2+2))continue;
+                    u=X;v=Y;best=cost;
+                }
             }
-            used.push([u,v,w]);plot.strokeStyle=color;plot.lineWidth=.8;
-            plot.beginPath();plot.moveTo(x,y);plot.lineTo(u,v);plot.stroke();
+            used.push([u,v,w,12]);plot.strokeStyle=color;plot.lineWidth=.8;
+            plot.beginPath();plot.moveTo(x,y);plot.lineTo(Math.min(u+w/2-2,Math.max(u-w/2+2,x)),v);plot.stroke();
             plot.fillStyle='#192126ef';plot.fillRect(u-w/2,v-5.7,w,11.4);
             plot.fillStyle=color;plot.fillText(label,u,v+.4,w-3);
         }

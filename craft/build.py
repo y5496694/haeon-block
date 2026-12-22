@@ -265,7 +265,7 @@ change('plot.font="bold "+r+"px', 'plot.font="bold "+(expanded?Math.max(6.3,r*(z
 change('scale?22:25','scale?20:22')
 change('            plot.fill();\n        }\n    }\n    const pinLayer=', '''            plot.fill();
         }
-        teammates(expanded,dpi,yaw);
+        teammates(expanded,dpi,yaw,shapes);
     }
     const pinLayer=''')
 change('if(!mapColors.has(rgb))', '''if(!mapColors.size){
